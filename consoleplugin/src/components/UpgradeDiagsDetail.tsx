@@ -297,6 +297,11 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
   const issueChecks    = sorted.filter(c => c.result === 'Failed' || c.result === 'Error' || c.result === 'Warning');
   const customerItems  = issueChecks.filter(c => c.owner === 'customer');
   const redHatItems    = issueChecks.filter(c => c.owner === 'service-team');
+
+  // Detect when diagnostics were run against the currently-installed cluster version.
+  // UpgradeTarget returns Skipped exactly when target == current, so it's a reliable signal.
+  const targetMatchesCurrent =
+    s?.checks?.find(c => c.name === 'UpgradeTarget')?.result === 'Skipped';
   const otherItems     = issueChecks.filter(c => !c.owner || (c.owner !== 'customer' && c.owner !== 'service-team'));
   const issueCount     = issueChecks.length;
   const hasErrors      = sorted.some(c => c.result === 'Error' || c.result === 'Failed');
@@ -338,6 +343,33 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
 
   return (
     <div style={{ padding: '16px 20px' }}>
+
+      {/* Current-version notice — shown when diagnostics target the installed cluster version */}
+      {targetMatchesCurrent && (
+        <div style={{
+          padding: '10px 16px',
+          marginBottom: 16,
+          borderLeft: `4px solid ${T.warning}`,
+          background: T.warningBg,
+          borderRadius: T.radiusSm,
+          display: 'flex',
+          gap: 10,
+          alignItems: 'flex-start',
+        }}>
+          <span style={{ color: T.warning, fontWeight: 700, fontSize: 15, lineHeight: 1.4 }}>⚠</span>
+          <div>
+            <div style={{ fontWeight: 700, color: T.warning, fontSize: 13, marginBottom: 3 }}>
+              Running against the currently installed cluster version
+            </div>
+            <div style={{ fontSize: 13, color: T.textSubtle, lineHeight: 1.5 }}>
+              These diagnostics target{' '}
+              <strong style={{ color: T.warning }}>{pfc.spec.desired.version}</strong>
+              {' '}— the version currently installed on this cluster.
+              Upgrade-path checks are skipped; the remaining checks assess general cluster health.
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Summary banner */}
       {issueCount > 0 && (

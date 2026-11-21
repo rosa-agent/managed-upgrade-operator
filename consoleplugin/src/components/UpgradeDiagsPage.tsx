@@ -316,6 +316,8 @@ export const UpgradeDiagsPage: React.FC = () => {
                   const isHovered   = hoveredRow === name;
                   const description = pfc.metadata?.annotations?.[UPGRADEDIAGS_DESCRIPTION_ANNOTATION];
                   const border      = resultBorder(pfc.status?.overallResult);
+                  const targetMatchesCurrent =
+                    pfc.status?.checks?.find(c => c.name === 'UpgradeTarget')?.result === 'Skipped';
 
                   const rowBg = isExpanded
                     ? T.bgActive
@@ -347,6 +349,11 @@ export const UpgradeDiagsPage: React.FC = () => {
                           <div style={{ fontSize: 12, color: T.textSubtle, marginTop: 2 }}>
                             {pfc.spec.desired.channel}
                           </div>
+                          {targetMatchesCurrent && (
+                            <div style={{ fontSize: 11, fontWeight: 700, color: T.warning, marginTop: 3 }}>
+                              ⚠ Current cluster version
+                            </div>
+                          )}
                           {description && (
                             <div style={{ fontSize: 12, color: T.textMuted, marginTop: 2, fontStyle: 'italic' }}>
                               {description}
