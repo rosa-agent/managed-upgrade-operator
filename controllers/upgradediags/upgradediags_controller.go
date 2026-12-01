@@ -116,13 +116,12 @@ func (r *ReconcileUpgradeDiagsCheck) Reconcile(ctx context.Context, req reconcil
 		}
 		instance.Status.CompletedAt = &now
 		instance.Status.Checks = []upgradev1alpha1.DiagsCheckResult{{
-			Name:           "LimitCheck",
-			Result:         upgradev1alpha1.CheckResultError,
-			TimeoutSeconds: 0,
-			Execution: upgradev1alpha1.CheckExecution{
-				State: upgradev1alpha1.CheckError,
-				Error: fmt.Sprintf("too many UpgradeDiagsCheck CRs (%d/%d). Delete completed checks before creating new ones.", total, maxDiagsChecks),
-			},
+			Name:       "LimitCheck",
+			Result:     upgradev1alpha1.CheckResultError,
+			IsBlocking: true,
+			Owner:      upgradev1alpha1.OwnerServiceTeam,
+			OwnerLabel: ownerLabel(upgradev1alpha1.OwnerServiceTeam),
+			Error:      fmt.Sprintf("too many UpgradeDiagsCheck CRs (%d/%d). Delete completed checks before creating new ones.", total, maxDiagsChecks),
 		}}
 		if err := r.Client.Status().Update(ctx, instance); err != nil {
 			logger.Error(err, "Failed to write rejection status")
@@ -164,6 +163,7 @@ func (r *ReconcileUpgradeDiagsCheck) Reconcile(ctx context.Context, req reconcil
 	now := metav1.NewTime(time.Now())
 	instance.Status.CompletedAt = &now
 	instance.Status.Checks = checks
+	instance.Status.TargetMatchesCurrent = isTargetCurrentVersion(checks)
 	applyAggregates(&instance.Status, checks, now)
 	if err := r.Client.Status().Update(ctx, instance); err != nil {
 		return reconcile.Result{}, err
@@ -256,6 +256,19 @@ func (r *ReconcileUpgradeDiagsCheck) runChecks(
 		results = append(results, runCheck(check, runCtx, deps, logger, timeout))
 	}
 	return results
+}
+
+// isTargetCurrentVersion returns true when both the UpgradeTarget and UpgradeTargetExtended
+// checks were skipped, which the framework only does when the requested version matches the
+// cluster's currently running version.
+func isTargetCurrentVersion(checks []upgradev1alpha1.DiagsCheckResult) bool {
+	for _, c := range checks {
+		if (c.Name == "UpgradeTarget" || c.Name == "UpgradeTargetExtended") &&
+			c.Result == upgradev1alpha1.CheckResultSkipped {
+			return true
+		}
+	}
+	return false
 }
 
 func checkAllowed(name string, allowlist []string) bool {

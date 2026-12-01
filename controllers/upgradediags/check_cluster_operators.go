@@ -25,7 +25,8 @@ func (c *clusterOperatorsCheck) DefaultTimeout() time.Duration { return 0 }
 func (c *clusterOperatorsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *clusterOperatorsCheck) UpgradePhase() string { return "operators" }
+func (c *clusterOperatorsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseOperators }
+func (c *clusterOperatorsCheck) IsBlocking() bool                    { return true }
 
 func (c *clusterOperatorsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	metricsClient, err := deps.MetricsClientBuilder.NewClient(deps.Client)
@@ -48,14 +49,14 @@ func (c *clusterOperatorsCheck) Run(ctx context.Context, deps CheckDependencies,
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("Upgrade validation failed: %s", msg),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Investigate degraded cluster operators: `oc get co`. Check pod logs in the affected operator namespace.",
 		}
 	}
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  "Upgrade validation passed: no degraded operators detected",
-		Findings: findings,
+		Findings: Infos(findings),
 	}
 }
 
@@ -67,7 +68,8 @@ func (c *clusterOperatorsExtendedCheck) DefaultTimeout() time.Duration { return 
 func (c *clusterOperatorsExtendedCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *clusterOperatorsExtendedCheck) UpgradePhase() string { return "operators" }
+func (c *clusterOperatorsExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseOperators }
+func (c *clusterOperatorsExtendedCheck) IsBlocking() bool                    { return true }
 
 func (c *clusterOperatorsExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	var findings []string
@@ -101,7 +103,7 @@ func (c *clusterOperatorsExtendedCheck) Run(ctx context.Context, deps CheckDepen
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d degraded operator(s): %s", len(degraded.Degraded), strings.Join(degraded.Degraded, ", ")),
-			Findings: degraded.Degraded,
+			Findings: Infos(degraded.Degraded),
 			Action:   "Investigate the listed degraded operators. Check pod logs and events in their namespaces.",
 		}
 	}
@@ -112,6 +114,6 @@ func (c *clusterOperatorsExtendedCheck) Run(ctx context.Context, deps CheckDepen
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  summary,
-		Findings: findings,
+		Findings: Infos(findings),
 	}
 }

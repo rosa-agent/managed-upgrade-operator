@@ -31,7 +31,8 @@ func (c *criticalAlertsCheck) DefaultTimeout() time.Duration { return 0 }
 func (c *criticalAlertsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *criticalAlertsCheck) UpgradePhase() string { return "pre-checks" }
+func (c *criticalAlertsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *criticalAlertsCheck) IsBlocking() bool                        { return true }
 
 func (c *criticalAlertsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	metricsClient, err := deps.MetricsClientBuilder.NewClient(deps.Client)
@@ -53,9 +54,9 @@ func (c *criticalAlertsCheck) Run(ctx context.Context, deps CheckDependencies, l
 		return CheckOutput{
 			Result:  upgradev1alpha1.CheckFailed,
 			Summary: fmt.Sprintf("Upgrade validation failed: %s", msg),
-			Findings: []string{
+			Findings: Infos([]string{
 				"Review CriticalAlertsExtended for the full list of firing alerts with namespace context.",
-			},
+			}),
 			Action: "Resolve the firing critical alerts before attempting an upgrade.",
 		}
 	}
@@ -73,7 +74,8 @@ func (c *criticalAlertsExtendedCheck) DefaultTimeout() time.Duration { return 0 
 func (c *criticalAlertsExtendedCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *criticalAlertsExtendedCheck) UpgradePhase() string { return "pre-checks" }
+func (c *criticalAlertsExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *criticalAlertsExtendedCheck) IsBlocking() bool                        { return true }
 
 func (c *criticalAlertsExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	// QueryAlerts calls /api/v1/alerts (not PromQL) so we get alert annotations
@@ -190,7 +192,7 @@ func (c *criticalAlertsExtendedCheck) Run(ctx context.Context, deps CheckDepende
 		// for the authoritative upgrade gate.
 		Result:   upgradev1alpha1.CheckResultWarning,
 		Summary:  fmt.Sprintf("%d critical alert(s) firing (advisory — does not apply MUO suppression rules): %s", len(uniqueNameList), strings.Join(uniqueNameList, ", ")),
-		Findings: findings,
+		Findings: Infos(findings),
 		Action:   "Review the listed critical alerts. Check the CriticalAlerts result for the authoritative MUO upgrade gate. See OpenShift Console → Observe → Alerting for runbook links.",
 	}
 }

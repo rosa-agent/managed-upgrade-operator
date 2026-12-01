@@ -49,7 +49,8 @@ func (c *upgradeTargetCheck) DefaultTimeout() time.Duration { return 0 }
 func (c *upgradeTargetCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *upgradeTargetCheck) UpgradePhase() string { return "control-plane" }
+func (c *upgradeTargetCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeTargetCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeTargetCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	cvClient := deps.CvClientBuilder.New(deps.Client)
@@ -68,12 +69,12 @@ func (c *upgradeTargetCheck) Run(ctx context.Context, deps CheckDependencies, lo
 		return CheckOutput{
 			Result:  upgradev1alpha1.CheckResultSkipped,
 			Summary: fmt.Sprintf("Target version %s matches the current cluster version — upgrade path validation is not applicable", deps.DesiredVersion),
-			Findings: []string{
+			Findings: Infos([]string{
 				fmt.Sprintf("currentVersion=%s", currentVersion),
 				fmt.Sprintf("targetVersion=%s", deps.DesiredVersion),
 				"The cluster is already running the requested version. This report may have been run to assess cluster health or diagnose an in-progress, delayed, or recently completed upgrade.",
 				"Note: any attempt to initiate an upgrade to this version (or to an older version) will be rejected by CVO — only forward upgrades to available versions are supported.",
-			},
+			}),
 		}
 	}
 
@@ -83,11 +84,11 @@ func (c *upgradeTargetCheck) Run(ctx context.Context, deps CheckDependencies, lo
 			return CheckOutput{
 				Result:  upgradev1alpha1.CheckFailed,
 				Summary: result.Message,
-				Findings: []string{
+				Findings: Infos([]string{
 					fmt.Sprintf("targetVersion=%s", deps.DesiredVersion),
 					fmt.Sprintf("targetChannel=%s", deps.DesiredChannel),
 					fmt.Sprintf("reason=%s", err.Error()),
-				},
+				}),
 				Action: "Ensure the target version is a valid upgrade from the current cluster version. Downgrades and same-version requests are not supported.",
 			}
 		}
@@ -103,10 +104,10 @@ func (c *upgradeTargetCheck) Run(ctx context.Context, deps CheckDependencies, lo
 		return CheckOutput{
 			Result:  upgradev1alpha1.CheckFailed,
 			Summary: result.Message,
-			Findings: []string{
+			Findings: Infos([]string{
 				fmt.Sprintf("targetVersion=%s", deps.DesiredVersion),
 				fmt.Sprintf("targetChannel=%s", deps.DesiredChannel),
-			},
+			}),
 			Action: "Verify the target version is available in the specified channel. Check the OpenShift release notes for supported upgrade paths.",
 		}
 	}
@@ -114,10 +115,10 @@ func (c *upgradeTargetCheck) Run(ctx context.Context, deps CheckDependencies, lo
 	return CheckOutput{
 		Result:  upgradev1alpha1.CheckPassed,
 		Summary: fmt.Sprintf("Version %s is a valid upgrade target on channel %s", deps.DesiredVersion, deps.DesiredChannel),
-		Findings: []string{
+		Findings: Infos([]string{
 			fmt.Sprintf("targetVersion=%s", deps.DesiredVersion),
 			fmt.Sprintf("targetChannel=%s", deps.DesiredChannel),
-		},
+		}),
 	}
 }
 
@@ -131,7 +132,8 @@ func (c *upgradeTargetExtendedCheck) DefaultTimeout() time.Duration { return 60 
 func (c *upgradeTargetExtendedCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *upgradeTargetExtendedCheck) UpgradePhase() string { return "control-plane" }
+func (c *upgradeTargetExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeTargetExtendedCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	cvClient := deps.CvClientBuilder.New(deps.Client)
@@ -152,13 +154,13 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 		return CheckOutput{
 			Result:  upgradev1alpha1.CheckResultSkipped,
 			Summary: fmt.Sprintf("Target version %s matches the current cluster version — extended upgrade target assessment is not applicable", deps.DesiredVersion),
-			Findings: []string{
+			Findings: Infos([]string{
 				fmt.Sprintf("currentVersion=%s", currentVersion),
 				fmt.Sprintf("targetVersion=%s", deps.DesiredVersion),
 				fmt.Sprintf("currentChannel=%s", currentChannel),
 				"The cluster is already running the requested version. Run this report against a future target version to assess upgrade readiness.",
 				"Note: any attempt to initiate an upgrade to this version (or to an older version) will be rejected by CVO — only forward upgrades to available versions are supported.",
-			},
+			}),
 		}
 	}
 
@@ -206,7 +208,7 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 			return CheckOutput{
 				Result:   upgradev1alpha1.CheckFailed,
 				Summary:  fmt.Sprintf("Conditional update risk applies to this cluster: %s", msg),
-				Findings: findings,
+				Findings: Infos(findings),
 				Action:   "Review the risk details above and resolve the flagged condition before upgrading. Contact Red Hat support for assistance.",
 			}
 		}
@@ -217,7 +219,7 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("Version %s not found in Cincinnati or CVO cache on channel %s", deps.DesiredVersion, deps.DesiredChannel),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Verify the target version and channel are correct. Check available versions in the OpenShift release notes.",
 		}
 	}
@@ -227,7 +229,7 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  fmt.Sprintf("Version %s found in CVO cache but not confirmed by live Cincinnati — cache may be stale or version removed from graph", deps.DesiredVersion),
-			Findings: append(findings, ocmGraphAdvisory),
+			Findings: Infos(append(findings, ocmGraphAdvisory)),
 			Action:   "Verify this version is still available on the channel before upgrading.",
 		}
 	}
@@ -239,7 +241,7 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 			return CheckOutput{
 				Result:   upgradev1alpha1.CheckResultWarning,
 				Summary:  "Live Cincinnati query failed — upgrade target assessment based on CVO cache only",
-				Findings: append(findings, ocmGraphAdvisory),
+				Findings: Infos(append(findings, ocmGraphAdvisory)),
 				Action:   "Verify network connectivity to the Cincinnati update service. CVO cache data may be stale.",
 			}
 		}
@@ -256,7 +258,7 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  fmt.Sprintf("Version %s confirmed by Cincinnati but not yet reflected in CVO cache — cache may be stale", deps.DesiredVersion),
-			Findings: append(findings, ocmGraphAdvisory),
+			Findings: Infos(append(findings, ocmGraphAdvisory)),
 		}
 	}
 
@@ -269,7 +271,7 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  summary,
-		Findings: findings,
+		Findings: Infos(findings),
 	}
 }
 

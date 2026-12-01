@@ -30,7 +30,8 @@ func (c *upgradeConfigConsistencyCheck) DefaultTimeout() time.Duration { return 
 func (c *upgradeConfigConsistencyCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
-func (c *upgradeConfigConsistencyCheck) UpgradePhase() string { return "control-plane" }
+func (c *upgradeConfigConsistencyCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeConfigConsistencyCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeConfigConsistencyCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	uc := &upgradev1alpha1.UpgradeConfig{}
@@ -40,9 +41,9 @@ func (c *upgradeConfigConsistencyCheck) Run(ctx context.Context, deps CheckDepen
 			return CheckOutput{
 				Result:  upgradev1alpha1.CheckPassed,
 				Summary: "No MUO UpgradeConfig CR found — no upgrade scheduled",
-				Findings: []string{
+				Findings: Infos([]string{
 					fmt.Sprintf("namespace=%s name=%s: not found", muoNamespace, muoConfigName),
-				},
+				}),
 			}
 		}
 		return CheckOutput{
@@ -90,7 +91,7 @@ func (c *upgradeConfigConsistencyCheck) Run(ctx context.Context, deps CheckDepen
 				Result: upgradev1alpha1.CheckFailed,
 				Summary: fmt.Sprintf("UpgradeConfig desired version %s does not match CVO desired version %s — config sync failure",
 					uc.Spec.Desired.Version, cvoDesired),
-				Findings: findings,
+				Findings: Infos(findings),
 				Owner:    upgradev1alpha1.OwnerServiceTeam,
 				Action:   "Check the MUO controller logs for sync errors (oc logs -n openshift-managed-upgrade-operator deploy/managed-upgrade-operator). This mismatch triggers UpgradeConfigSyncFailureOver4HrSRE. The Red Hat SRE team should verify OCM is sending the correct upgrade target.",
 			}
@@ -103,7 +104,7 @@ func (c *upgradeConfigConsistencyCheck) Run(ctx context.Context, deps CheckDepen
 		return CheckOutput{
 			Result:  upgradev1alpha1.CheckResultWarning,
 			Summary: fmt.Sprintf("Most recent upgrade attempt failed: version=%s phase=Failed", latestVersion),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:  "Review the upgrade history conditions above for the failure reason. Contact Red Hat support if the failure is unexpected or recurring.",
 		}
 	}
@@ -115,6 +116,6 @@ func (c *upgradeConfigConsistencyCheck) Run(ctx context.Context, deps CheckDepen
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  summary,
-		Findings: findings,
+		Findings: Infos(findings),
 	}
 }

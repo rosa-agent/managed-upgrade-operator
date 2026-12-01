@@ -29,16 +29,14 @@ type CheckDependencies struct {
 	DesiredChannel string
 }
 
-// CheckOutput is returned by ReadinessCheck.Run.
+// CheckOutput is returned by DiagnosticsCheck.Run.
 // The framework converts this into a full DiagsCheckResult — the check author
-// does not call withTiming, withDesc, or withOwner directly.
+// does not set timing, description, phase, or owner labels directly.
 type CheckOutput struct {
-	// Result is CheckPassed, CheckFailed, or CheckResultError.
+	// Result is CheckPassed, CheckResultWarning, CheckFailed, or CheckResultError.
 	Result upgradev1alpha1.CheckResult
 	// Summary is a one-line verdict (e.g. "3 degraded operators found").
 	Summary string
-	// Findings are per-item details shown in the CR status (string form for backwards compat).
-	Findings []string
 	// Error is the reason the check machinery failed (Result=CheckResultError only).
 	Error string
 	// Owner overrides DefaultOwner() for this specific result path.
@@ -46,13 +44,11 @@ type CheckOutput struct {
 	Owner upgradev1alpha1.CheckOwner
 	// Action is the recommended next step. Set this on Failed and Error results.
 	Action string
-	// StructuredFindings provides rich, machine-readable per-finding details.
-	// When set, the framework auto-populates string Findings from Message fields
-	// if Findings is empty, maintaining backwards compatibility.
-	StructuredFindings []upgradev1alpha1.StructuredFinding
+	// Findings provides rich, machine-readable per-finding details.
+	Findings []upgradev1alpha1.StructuredFinding
 }
 
-// ReadinessCheck is the contract every readiness check must satisfy.
+// DiagnosticsCheck is the contract every diagnostics check must satisfy.
 //
 // To add a new check:
 //  1. Create a struct implementing this interface (add it to the appropriate
@@ -60,7 +56,8 @@ type CheckOutput struct {
 //  2. Register it in checks.go by appending to registeredChecks.
 //
 // The framework handles: timeout context, panic recovery, timing, Description,
-// DefaultOwner, and UpgradePhase injection. Your Run() only needs to return a CheckOutput.
+// DefaultOwner, CheckPhase, IsBlocking, and MaxSeverity injection.
+// Your Run() only needs to return a CheckOutput.
 type DiagnosticsCheck interface {
 	// Name returns the unique check identifier used in CR status and the allowlist.
 	Name() string
@@ -69,11 +66,13 @@ type DiagnosticsCheck interface {
 	// DefaultOwner returns who is responsible when this check fails or errors
 	// and Run() does not set CheckOutput.Owner.
 	DefaultOwner() upgradev1alpha1.CheckOwner
-	// UpgradePhase returns the upgrade phase this check most directly validates.
-	// Valid values: "pre-checks", "control-plane", "operators", "worker-upgrade".
+	// CheckPhase returns the upgrade phase this check most directly validates.
 	// The framework injects this into every DiagsCheckResult so UIs can correlate
 	// findings with the phase where they manifest — without any hardcoded mapping.
-	UpgradePhase() string
+	CheckPhase() upgradev1alpha1.CheckPhase
+	// IsBlocking returns true if a Failed result from this check should be treated
+	// as a hard upgrade blocker. Return false for advisory/informational checks.
+	IsBlocking() bool
 	// DefaultTimeout returns the preferred per-check timeout. Return 0 to inherit
 	// the spec.defaultCheckTimeoutSeconds value (or the global 30s fallback).
 	// Override this for checks that are known to be slow (e.g. PDB node scans).

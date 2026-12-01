@@ -28,7 +28,8 @@ func (c *stuckDrainingNodesCheck) DefaultTimeout() time.Duration { return 90 * t
 func (c *stuckDrainingNodesCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *stuckDrainingNodesCheck) UpgradePhase() string { return "worker-upgrade" }
+func (c *stuckDrainingNodesCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *stuckDrainingNodesCheck) IsBlocking() bool                      { return true }
 
 func (c *stuckDrainingNodesCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	nodeList := &corev1.NodeList{}
@@ -52,7 +53,7 @@ func (c *stuckDrainingNodesCheck) Run(ctx context.Context, deps CheckDependencie
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckPassed,
 			Summary:  fmt.Sprintf("No nodes are cordoned or draining (checked %d nodes)", len(nodeList.Items)),
-			Findings: []string{fmt.Sprintf("Checked %d nodes: none are SchedulingDisabled", len(nodeList.Items))},
+			Findings: Infos([]string{fmt.Sprintf("Checked %d nodes: none are SchedulingDisabled", len(nodeList.Items))}),
 		}
 	}
 
@@ -171,7 +172,7 @@ func (c *stuckDrainingNodesCheck) Run(ctx context.Context, deps CheckDependencie
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d node(s) stuck draining: %s", len(stuckNodeNames), strings.Join(stuckNodeNames, ", ")),
-			Findings: findings,
+			Findings: Infos(findings),
 			Owner:    owner,
 			Action: "Review per-pod root causes above. " +
 				"PDB-blocked: use 'oc adm drain <node> --disable-eviction' to bypass PDB enforcement by switching to plain pod delete " +
@@ -185,7 +186,7 @@ func (c *stuckDrainingNodesCheck) Run(ctx context.Context, deps CheckDependencie
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckResultWarning,
 		Summary:  fmt.Sprintf("%d node(s) are cordoned and draining — no pods appear stuck yet", len(drainingNodes)),
-		Findings: findings,
+		Findings: Infos(findings),
 		Action:   "Monitor drain progress. Re-run this check to see updated per-pod root cause attribution if pods do not terminate within the expected window.",
 	}
 }

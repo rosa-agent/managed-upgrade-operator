@@ -573,30 +573,32 @@ func buildResponse(requestID string, cr *upgradev1alpha1.UpgradeDiagsCheck) Chec
 	anyWarning := false
 	for _, c := range cr.Status.Checks {
 		r := CheckResult{Name: c.Name, Owner: string(c.Owner), Action: c.Action}
-		switch c.Execution.State {
-		case upgradev1alpha1.CheckCompleted:
+		r.Status = strings.ToLower(string(c.Result))
+		r.Message = c.Summary
+		for _, f := range c.Findings {
+			r.Details = append(r.Details, f.Message)
+		}
+		switch c.Result {
+		case upgradev1alpha1.CheckFailed:
+			resp.ChecksFailed++
 			resp.ChecksCompleted++
-			r.Status = strings.ToLower(string(c.Result))
-			r.Message = c.Execution.Summary
-			r.Details = c.Execution.Findings
-			switch c.Result {
-			case upgradev1alpha1.CheckFailed:
-				resp.ChecksFailed++
-				anyBad = true
-			case upgradev1alpha1.CheckResultWarning:
-				resp.ChecksWarned++
-				anyWarning = true
-			default:
-				resp.ChecksPassed++
-			}
-		case upgradev1alpha1.CheckError:
+			anyBad = true
+		case upgradev1alpha1.CheckResultWarning:
+			resp.ChecksWarned++
+			resp.ChecksCompleted++
+			anyWarning = true
+		case upgradev1alpha1.CheckResultError:
 			resp.ChecksErrored++
 			anyBad = true
-			r.Status = "error"
-			r.Message = c.Execution.Error
-		case upgradev1alpha1.CheckSkipped:
+			r.Message = c.Error
+		case upgradev1alpha1.CheckResultSkipped:
 			resp.ChecksSkipped++
-			r.Status = "skipped"
+		case upgradev1alpha1.CheckResultTimedOut:
+			resp.ChecksErrored++
+			anyBad = true
+		default:
+			resp.ChecksPassed++
+			resp.ChecksCompleted++
 		}
 		resp.Results = append(resp.Results, r)
 	}

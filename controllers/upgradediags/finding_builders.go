@@ -22,15 +22,16 @@ func (b *FindingBuilder) WithSeverity(severity upgradev1alpha1.FindingSeverity) 
 	return b
 }
 
+// WithIsBlocking marks this finding as a hard upgrade blocker.
+func (b *FindingBuilder) WithIsBlocking() *FindingBuilder {
+	b.finding.IsBlocking = true
+	return b
+}
+
 // WithOwner sets who is responsible and auto-populates the user-facing ownerLabel.
 func (b *FindingBuilder) WithOwner(owner upgradev1alpha1.CheckOwner) *FindingBuilder {
 	b.finding.Owner = owner
-	switch owner {
-	case upgradev1alpha1.OwnerCustomer:
-		b.finding.OwnerLabel = "Admin action required"
-	case upgradev1alpha1.OwnerServiceTeam:
-		b.finding.OwnerLabel = "Red Hat action required"
-	}
+	b.finding.OwnerLabel = ownerLabel(owner)
 	return b
 }
 
@@ -40,40 +41,40 @@ func (b *FindingBuilder) WithAction(action string) *FindingBuilder {
 	return b
 }
 
-// WithResource sets the related Kubernetes resource.
-func (b *FindingBuilder) WithResource(kind, namespace, name string) *FindingBuilder {
-	b.finding.Resource = &upgradev1alpha1.ResourceReference{
+// AddResource appends a related Kubernetes resource to this finding.
+func (b *FindingBuilder) AddResource(kind, namespace, name string) *FindingBuilder {
+	b.finding.Resources = append(b.finding.Resources, upgradev1alpha1.ResourceReference{
 		Kind:      kind,
 		Namespace: namespace,
 		Name:      name,
-	}
+	})
 	return b
 }
 
-// WithResourceAPIVersion sets the related resource with an explicit API version.
-func (b *FindingBuilder) WithResourceAPIVersion(kind, namespace, name, apiVersion string) *FindingBuilder {
-	b.finding.Resource = &upgradev1alpha1.ResourceReference{
+// AddResourceWithAPIVersion appends a related resource with an explicit API version.
+func (b *FindingBuilder) AddResourceWithAPIVersion(kind, namespace, name, apiVersion string) *FindingBuilder {
+	b.finding.Resources = append(b.finding.Resources, upgradev1alpha1.ResourceReference{
 		Kind:       kind,
 		Namespace:  namespace,
 		Name:       name,
 		APIVersion: apiVersion,
-	}
+	})
 	return b
 }
 
 // WithPDB is a convenience method for PodDisruptionBudget resources.
 func (b *FindingBuilder) WithPDB(namespace, name string) *FindingBuilder {
-	return b.WithResourceAPIVersion("PodDisruptionBudget", namespace, name, "policy/v1")
+	return b.AddResourceWithAPIVersion("PodDisruptionBudget", namespace, name, "policy/v1")
 }
 
 // WithNode is a convenience method for Node resources.
 func (b *FindingBuilder) WithNode(name string) *FindingBuilder {
-	return b.WithResource("Node", "", name)
+	return b.AddResource("Node", "", name)
 }
 
 // WithPod is a convenience method for Pod resources.
 func (b *FindingBuilder) WithPod(namespace, name string) *FindingBuilder {
-	return b.WithResource("Pod", namespace, name)
+	return b.AddResource("Pod", namespace, name)
 }
 
 // WithDocumentation adds a documentation or SOP URL.

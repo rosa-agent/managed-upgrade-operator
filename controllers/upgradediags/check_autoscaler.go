@@ -26,7 +26,8 @@ func (c *clusterAutoscalerConfigCheck) DefaultTimeout() time.Duration { return 0
 func (c *clusterAutoscalerConfigCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *clusterAutoscalerConfigCheck) UpgradePhase() string { return "worker-upgrade" }
+func (c *clusterAutoscalerConfigCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *clusterAutoscalerConfigCheck) IsBlocking() bool                      { return true }
 
 func (c *clusterAutoscalerConfigCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	ca := &unstructured.Unstructured{}
@@ -42,7 +43,7 @@ func (c *clusterAutoscalerConfigCheck) Run(ctx context.Context, deps CheckDepend
 				return CheckOutput{
 					Result:   upgradev1alpha1.CheckPassed,
 					Summary:  "No ClusterAutoscaler configured — skipped",
-					Findings: []string{"ClusterAutoscaler 'default' and 'cluster' objects not found; autoscaler is not in use"},
+					Findings: Infos([]string{"ClusterAutoscaler 'default' and 'cluster' objects not found; autoscaler is not in use"}),
 				}
 			}
 			if err2 != nil {
@@ -89,14 +90,14 @@ func (c *clusterAutoscalerConfigCheck) Run(ctx context.Context, deps CheckDepend
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d ClusterAutoscaler configuration problem(s) found", len(problems)),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Fix the invalid ClusterAutoscaler field(s) listed above and wait for the autoscaler operator to recover before rescheduling the upgrade.",
 		}
 	}
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  "ClusterAutoscaler configuration is valid",
-		Findings: findings,
+		Findings: Infos(findings),
 	}
 }
 
@@ -105,7 +106,7 @@ func autoscalerGetError(err error) CheckOutput {
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  "RBAC not granted — cannot query ClusterAutoscaler",
-			Findings: []string{fmt.Sprintf("forbidden: %v", err)},
+			Findings: Infos([]string{fmt.Sprintf("forbidden: %v", err)}),
 			Owner:    upgradev1alpha1.OwnerServiceTeam,
 			Action:   "Add 'clusterautoscalers' get permission for 'autoscaling.openshift.io' to the managed-upgrade-operator ClusterRole.",
 		}

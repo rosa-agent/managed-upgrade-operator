@@ -29,7 +29,8 @@ func (c *upgradeableConditionCheck) DefaultTimeout() time.Duration { return 0 }
 func (c *upgradeableConditionCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *upgradeableConditionCheck) UpgradePhase() string { return "control-plane" }
+func (c *upgradeableConditionCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeableConditionCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeableConditionCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	cvClient := deps.CvClientBuilder.New(deps.Client)
@@ -47,10 +48,10 @@ func (c *upgradeableConditionCheck) Run(ctx context.Context, deps CheckDependenc
 			return CheckOutput{
 				Result:  upgradev1alpha1.CheckFailed,
 				Summary: fmt.Sprintf("Cluster not upgradeable: %s", condition.Reason),
-				Findings: []string{
+				Findings: Infos([]string{
 					fmt.Sprintf("Upgradeable=False: reason=%s", condition.Reason),
 					fmt.Sprintf("message=%s", condition.Message),
-				},
+				}),
 				Action: "Resolve the Upgradeable=False condition. For AdminAck gates, use the ROSA CLI or update the admin-acks ConfigMap.",
 			}
 		}
@@ -58,7 +59,7 @@ func (c *upgradeableConditionCheck) Run(ctx context.Context, deps CheckDependenc
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  "Cluster is upgradeable",
-		Findings: []string{"Upgradeable condition is True (or not set)"},
+		Findings: Infos([]string{"Upgradeable condition is True (or not set)"}),
 	}
 }
 
@@ -70,7 +71,8 @@ func (c *pullSecretCheck) DefaultTimeout() time.Duration { return 0 }
 func (c *pullSecretCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *pullSecretCheck) UpgradePhase() string { return "control-plane" }
+func (c *pullSecretCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *pullSecretCheck) IsBlocking() bool                       { return true }
 
 func (c *pullSecretCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	_, err := util.GetAccessToken(deps.Client)
@@ -78,14 +80,14 @@ func (c *pullSecretCheck) Run(ctx context.Context, deps CheckDependencies, logge
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  "Pull secret validation failed",
-			Findings: []string{err.Error()},
+			Findings: Infos([]string{err.Error()}),
 			Action:   "Renew the cluster pull secret at cloud.openshift.com and update openshift-config/pull-secret.",
 		}
 	}
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  "Pull secret is valid",
-		Findings: []string{"cloud.openshift.com auth entry is present in the cluster pull secret"},
+		Findings: Infos([]string{"cloud.openshift.com auth entry is present in the cluster pull secret"}),
 	}
 }
 
@@ -97,7 +99,8 @@ func (c *adminAcksCheck) DefaultTimeout() time.Duration { return 0 }
 func (c *adminAcksCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *adminAcksCheck) UpgradePhase() string { return "control-plane" }
+func (c *adminAcksCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *adminAcksCheck) IsBlocking() bool                       { return true }
 
 func (c *adminAcksCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	// Determine upgrade type by comparing current vs desired minor version.
@@ -124,14 +127,14 @@ func (c *adminAcksCheck) Run(ctx context.Context, deps CheckDependencies, logger
 				return CheckOutput{
 					Result:   upgradev1alpha1.CheckResultWarning,
 					Summary:  "admin-acks ConfigMap not found — required acks may not be set for this y-stream upgrade",
-					Findings: []string{"ConfigMap openshift-config/admin-acks does not exist"},
+					Findings: Infos([]string{"ConfigMap openshift-config/admin-acks does not exist"}),
 					Action:   "If the UpgradeableCondition check is also failing, acknowledge the required upgrade gates. For ROSA, use `rosa upgrade cluster -c <cluster-id>`.",
 				}
 			}
 			return CheckOutput{
 				Result:   upgradev1alpha1.CheckPassed,
 				Summary:  "Admin acks not required for z-stream upgrade",
-				Findings: []string{"ConfigMap openshift-config/admin-acks does not exist (not required for z-stream)"},
+				Findings: Infos([]string{"ConfigMap openshift-config/admin-acks does not exist (not required for z-stream)"}),
 			}
 		}
 		return CheckOutput{
@@ -150,13 +153,13 @@ func (c *adminAcksCheck) Run(ctx context.Context, deps CheckDependencies, logger
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  "admin-acks ConfigMap exists but has no entries — required acks may not be set for this y-stream upgrade",
-			Findings: []string{"ConfigMap openshift-config/admin-acks has no data entries"},
+			Findings: Infos([]string{"ConfigMap openshift-config/admin-acks has no data entries"}),
 			Action:   "If the UpgradeableCondition check is also failing, acknowledge the required upgrade gates. For ROSA, use `rosa upgrade cluster -c <cluster-id>`.",
 		}
 	}
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  fmt.Sprintf("Admin acks present: %d entry/entries in openshift-config/admin-acks", len(ackKeys)),
-		Findings: ackKeys,
+		Findings: Infos(ackKeys),
 	}
 }

@@ -29,7 +29,8 @@ func (c *ocmVersionGateCheck) DefaultTimeout() time.Duration { return 60 * time.
 func (c *ocmVersionGateCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *ocmVersionGateCheck) UpgradePhase() string { return "pre-checks" }
+func (c *ocmVersionGateCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *ocmVersionGateCheck) IsBlocking() bool                        { return true }
 
 func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	ocmClient, err := ocmClientFromDeps(ctx, deps)
@@ -45,7 +46,7 @@ func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultSkipped,
 			Summary:  "OCM not configured — version gate check skipped",
-			Findings: []string{"OCM base URL not set in MUO config; this check requires OCM connectivity"},
+			Findings: Infos([]string{"OCM base URL not set in MUO config; this check requires OCM connectivity"}),
 		}
 	}
 
@@ -83,9 +84,9 @@ func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 		return CheckOutput{
 			Result:  upgradev1alpha1.CheckResultSkipped,
 			Summary: fmt.Sprintf("Target %s is not a y-stream forward upgrade from %s — version gate boundary check not applicable", deps.DesiredVersion, currentVersion),
-			Findings: []string{
+			Findings: Infos([]string{
 				fmt.Sprintf("currentVersion=%s targetVersion=%s", currentVersion, deps.DesiredVersion),
-			},
+			}),
 		}
 	}
 
@@ -158,7 +159,7 @@ func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Error:    fmt.Sprintf("failed to retrieve version gates for %d boundary/boundaries: %s", len(fetchErrors), strings.Join(fetchErrors, "; ")),
 			Owner:    upgradev1alpha1.OwnerServiceTeam,
 			Action:   "Check OCM connectivity. Contact Red Hat support if the issue persists.",
-			Findings: fetchErrors,
+			Findings: Infos(fetchErrors),
 		}
 	}
 
@@ -166,18 +167,19 @@ func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 		return CheckOutput{
 			Result:  upgradev1alpha1.CheckPassed,
 			Summary: fmt.Sprintf("All version gate prerequisites satisfied across %d minor version boundary/boundaries (%s → %s)", boundaryCount, currentVersion, deps.DesiredVersion),
-			Findings: []string{
+			Findings: Infos([]string{
 				fmt.Sprintf("currentVersion=%s targetVersion=%s boundariesChecked=%d ackedGates=%d", currentVersion, deps.DesiredVersion, boundaryCount, len(ackedGateIDs)),
-			},
+			}),
 		}
 	}
 
-	// Build one structured finding per unacknowledged gate
-	var strFindings []string
-	var structFindings []upgradev1alpha1.StructuredFinding
-
-	strFindings = append(strFindings, fmt.Sprintf("currentVersion=%s targetVersion=%s", currentVersion, deps.DesiredVersion))
-	strFindings = append(fetchErrors, strFindings...)
+	// Build one structured finding per unacknowledged gate.
+	// Prepend any fetch errors as informational findings so the admin sees full context.
+	var findings []upgradev1alpha1.StructuredFinding
+	for _, fe := range fetchErrors {
+		findings = append(findings, Infof("%s", fe))
+	}
+	findings = append(findings, Infof("currentVersion=%s targetVersion=%s", currentVersion, deps.DesiredVersion))
 
 	for _, pg := range pending {
 		gate := pg.gate
@@ -191,18 +193,9 @@ func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 			action = gate.WarningMessage() + " Acknowledge this gate before upgrading."
 		}
 
-		strFindings = append(strFindings,
-			fmt.Sprintf("boundary=%s gate=%s label=%s description=%q", pg.boundary, gate.ID(), gate.Label(), desc),
-		)
-		if gate.WarningMessage() != "" {
-			strFindings = append(strFindings, fmt.Sprintf("  warning: %s", gate.WarningMessage()))
-		}
-		if gate.DocumentationURL() != "" {
-			strFindings = append(strFindings, fmt.Sprintf("  doc: %s", gate.DocumentationURL()))
-		}
-
 		fb := NewFinding(desc).
 			WithSeverity(upgradev1alpha1.FindingSeverityHigh).
+			WithIsBlocking().
 			WithOwner(upgradev1alpha1.OwnerCustomer).
 			WithAction(action).
 			WithMetadata("boundary_version", pg.boundary).
@@ -211,15 +204,14 @@ func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 		if gate.DocumentationURL() != "" {
 			fb = fb.WithDocumentation(gate.DocumentationURL())
 		}
-		structFindings = append(structFindings, fb.Build())
+		findings = append(findings, fb.Build())
 	}
 
 	return CheckOutput{
-		Result:             upgradev1alpha1.CheckFailed,
-		Summary:            fmt.Sprintf("%d version gate(s) not yet acknowledged for upgrade path %s → %s", len(pending), currentVersion, deps.DesiredVersion),
-		Findings:           strFindings,
-		StructuredFindings: structFindings,
-		Action:             "Acknowledge all listed version gates via the OpenShift Cluster Manager console or the rosa CLI before proceeding with the upgrade.",
+		Result:   upgradev1alpha1.CheckFailed,
+		Summary:  fmt.Sprintf("%d version gate(s) not yet acknowledged for upgrade path %s → %s", len(pending), currentVersion, deps.DesiredVersion),
+		Findings: findings,
+		Action:   "Acknowledge all listed version gates via the OpenShift Cluster Manager console or the rosa CLI before proceeding with the upgrade.",
 	}
 }
 

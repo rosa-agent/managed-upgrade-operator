@@ -29,19 +29,17 @@ type UpgradeDiagsCheckSpec struct {
 	Checks []string `json:"checks,omitempty"`
 }
 
-// CheckExecutionState describes whether a check was able to run.
-// +kubebuilder:validation:Enum={"Completed","Error","Skipped","TimedOut"}
-type CheckExecutionState string
+// CheckPhase identifies which upgrade lifecycle phase a check most directly validates.
+// UIs use this to correlate findings with the upgrade phase where they manifest,
+// so new checks are automatically mapped without requiring any UI changes.
+// +kubebuilder:validation:Enum={"pre-checks","control-plane","operators","worker-upgrade"}
+type CheckPhase string
 
 const (
-	// CheckCompleted means the check ran to completion; see Result for the health verdict.
-	CheckCompleted CheckExecutionState = "Completed"
-	// CheckError means the check could not run due to an infrastructure or transient error.
-	CheckError CheckExecutionState = "Error"
-	// CheckSkipped means the check was excluded by the Checks allowlist in the spec.
-	CheckSkipped CheckExecutionState = "Skipped"
-	// CheckTimedOut means the check never started because the overall run timeout was reached.
-	CheckTimedOut CheckExecutionState = "TimedOut"
+	CheckPhasePreChecks     CheckPhase = "pre-checks"
+	CheckPhaseControlPlane  CheckPhase = "control-plane"
+	CheckPhaseOperators     CheckPhase = "operators"
+	CheckPhaseWorkerUpgrade CheckPhase = "worker-upgrade"
 )
 
 // CheckOwner identifies who is responsible for resolving a failed or errored check.
@@ -77,32 +75,6 @@ const (
 	CheckResultUnknown CheckResult = "Unknown"
 )
 
-// CheckExecution describes the runtime execution of a single diagnostics check.
-type CheckExecution struct {
-	// State is whether the check machinery ran successfully: Completed, Error, or Skipped.
-	State CheckExecutionState `json:"state"`
-
-	// StartedAt is when this individual check began executing.
-	// +kubebuilder:validation:Optional
-	StartedAt *metav1.Time `json:"startedAt,omitempty"`
-
-	// CompletedAt is when this individual check finished executing.
-	// +kubebuilder:validation:Optional
-	CompletedAt *metav1.Time `json:"completedAt,omitempty"`
-
-	// Summary is a concise human-readable explanation of what the check found.
-	// +kubebuilder:validation:Optional
-	Summary string `json:"summary,omitempty"`
-
-	// Findings contains detailed per-item observations from the check.
-	// +kubebuilder:validation:Optional
-	Findings []string `json:"findings,omitempty"`
-
-	// Error contains the reason a check could not run (State=Error only).
-	// +kubebuilder:validation:Optional
-	Error string `json:"error,omitempty"`
-}
-
 // FindingSeverity indicates the priority/impact of a structured finding.
 // +kubebuilder:validation:Enum={"critical","high","medium","low"}
 type FindingSeverity string
@@ -136,7 +108,7 @@ type ResourceReference struct {
 }
 
 // StructuredFinding provides rich, structured information about a specific issue.
-// When present, UIs should prefer this over parsing the string Findings list.
+// UIs should prefer this over raw string messages.
 type StructuredFinding struct {
 	// Message is the human-readable description of this finding (required).
 	Message string `json:"message"`
@@ -144,6 +116,10 @@ type StructuredFinding struct {
 	// Severity indicates the priority/impact of this specific finding.
 	// +kubebuilder:validation:Optional
 	Severity FindingSeverity `json:"severity,omitempty"`
+
+	// IsBlocking indicates this specific finding is a hard blocker for the upgrade.
+	// +kubebuilder:validation:Optional
+	IsBlocking bool `json:"isBlocking,omitempty"`
 
 	// Owner identifies who is responsible for resolving THIS finding.
 	// Overrides the check-level Owner when present.
@@ -158,9 +134,9 @@ type StructuredFinding struct {
 	// +kubebuilder:validation:Optional
 	Action string `json:"action,omitempty"`
 
-	// Resource identifies the specific Kubernetes resource this finding relates to.
+	// Resources identifies the Kubernetes resources this finding relates to.
 	// +kubebuilder:validation:Optional
-	Resource *ResourceReference `json:"resource,omitempty"`
+	Resources []ResourceReference `json:"resources,omitempty"`
 
 	// DocumentationURL provides a link to relevant docs or SOPs.
 	// +kubebuilder:validation:Optional
@@ -171,7 +147,7 @@ type StructuredFinding struct {
 	Metadata map[string]string `json:"metadata,omitempty"`
 }
 
-// DiagsCheckResult holds the result and execution details for a single diagnostics check.
+// DiagsCheckResult holds the flat result for a single diagnostics check.
 type DiagsCheckResult struct {
 	// Name identifies the check (e.g. "CriticalAlerts", "ClusterOperators").
 	Name string `json:"name"`
@@ -180,8 +156,12 @@ type DiagsCheckResult struct {
 	// +kubebuilder:validation:Optional
 	Description string `json:"description,omitempty"`
 
-	// Result is the health verdict: Passed, Failed, Error, Skipped, or Unknown.
+	// Result is the health verdict: Passed, Warning, Failed, Error, Skipped, or TimedOut.
 	Result CheckResult `json:"result"`
+
+	// IsBlocking is true when this check is a hard upgrade blocker (check.IsBlocking() && result==Failed).
+	// Informational/advisory checks that fail set this to false.
+	IsBlocking bool `json:"isBlocking"`
 
 	// Owner identifies who is responsible for resolving this check when it fails or errors.
 	// +kubebuilder:validation:Optional
@@ -196,23 +176,36 @@ type DiagsCheckResult struct {
 	// +kubebuilder:validation:Optional
 	Action string `json:"action,omitempty"`
 
+	// CheckPhase identifies which upgrade phase this check most directly validates.
+	// +kubebuilder:validation:Optional
+	CheckPhase CheckPhase `json:"checkPhase,omitempty"`
+
 	// TimeoutSeconds is the timeout that was applied to this check.
 	TimeoutSeconds int32 `json:"timeoutSeconds"`
 
-	// Execution contains runtime information about how the check ran.
-	Execution CheckExecution `json:"execution"`
-
-	// UpgradePhase identifies which upgrade phase this check most directly validates.
-	// Valid values: "pre-checks", "control-plane", "operators", "worker-upgrade".
-	// UIs use this to correlate findings with the upgrade phase where they manifest,
-	// so new checks are automatically mapped without requiring any UI changes.
+	// StartedAt is when this individual check began executing.
 	// +kubebuilder:validation:Optional
-	UpgradePhase string `json:"upgradePhase,omitempty"`
+	StartedAt *metav1.Time `json:"startedAt,omitempty"`
 
-	// StructuredFindings provides rich, machine-readable finding details.
-	// When present, UIs should prefer this over parsing string Findings.
+	// CompletedAt is when this individual check finished executing.
 	// +kubebuilder:validation:Optional
-	StructuredFindings []StructuredFinding `json:"structuredFindings,omitempty"`
+	CompletedAt *metav1.Time `json:"completedAt,omitempty"`
+
+	// Summary is a concise human-readable explanation of what the check found.
+	// +kubebuilder:validation:Optional
+	Summary string `json:"summary,omitempty"`
+
+	// Error contains the reason a check could not run (Result=Error only).
+	// +kubebuilder:validation:Optional
+	Error string `json:"error,omitempty"`
+
+	// MaxSeverity is the highest severity among this check's findings, computed by the framework.
+	// +kubebuilder:validation:Optional
+	MaxSeverity FindingSeverity `json:"maxSeverity,omitempty"`
+
+	// Findings provides rich, machine-readable per-finding details.
+	// +kubebuilder:validation:Optional
+	Findings []StructuredFinding `json:"findings,omitempty"`
 }
 
 const (
@@ -228,9 +221,15 @@ type UpgradeDiagsCheckStatus struct {
 	// Populated at run time so results are unambiguously tied to the cluster that produced them.
 	// +kubebuilder:validation:Optional
 	ClusterInfraName string `json:"clusterInfraName,omitempty"`
+
 	// APIServerURL is the cluster's API server URL (Infrastructure.status.apiServerURL).
 	// +kubebuilder:validation:Optional
 	APIServerURL string `json:"apiServerURL,omitempty"`
+
+	// TargetMatchesCurrent is true when the requested target version matches the cluster's
+	// currently running version. Set by the framework so UIs do not need to inspect check names.
+	// +kubebuilder:validation:Optional
+	TargetMatchesCurrent bool `json:"targetMatchesCurrent,omitempty"`
 
 	// +kubebuilder:validation:Optional
 	StartedAt *metav1.Time `json:"startedAt,omitempty"`

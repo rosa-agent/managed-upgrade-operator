@@ -29,7 +29,8 @@ func (c *installedOperatorMaxVersionCheck) DefaultTimeout() time.Duration { retu
 func (c *installedOperatorMaxVersionCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *installedOperatorMaxVersionCheck) UpgradePhase() string { return "operators" }
+func (c *installedOperatorMaxVersionCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseOperators }
+func (c *installedOperatorMaxVersionCheck) IsBlocking() bool                    { return true }
 
 func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	// Parse target minor version (e.g. "4.19.3" → 4, 19)
@@ -38,7 +39,7 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckPassed,
 			Summary:  "Skipped: unable to parse target version for operator compatibility check",
-			Findings: []string{fmt.Sprintf("DesiredVersion %q is not a valid semver: %v", deps.DesiredVersion, err)},
+			Findings: Infos([]string{fmt.Sprintf("DesiredVersion %q is not a valid semver: %v", deps.DesiredVersion, err)}),
 		}
 	}
 
@@ -49,7 +50,7 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 			return CheckOutput{
 				Result:   upgradev1alpha1.CheckResultWarning,
 				Summary:  "RBAC not granted — cannot list ClusterServiceVersions",
-				Findings: []string{fmt.Sprintf("forbidden: %v", err)},
+				Findings: Infos([]string{fmt.Sprintf("forbidden: %v", err)}),
 				Owner:    upgradev1alpha1.OwnerServiceTeam,
 				Action:   "Add 'clusterserviceversions' get+list permission for 'operators.coreos.com' to the managed-upgrade-operator ClusterRole.",
 			}
@@ -90,16 +91,16 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d OLM operator(s) declare maxOpenShiftVersion < %s", len(blocked), deps.DesiredVersion),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Update or remove the flagged operator(s) before upgrading. Check OperatorHub for a newer version that supports the target OCP release.",
 		}
 	}
 	return CheckOutput{
 		Result:  upgradev1alpha1.CheckPassed,
 		Summary: fmt.Sprintf("No OLM operators with incompatible maxOpenShiftVersion for %s (checked %d CSVs)", deps.DesiredVersion, len(csvList.Items)),
-		Findings: []string{
+		Findings: Infos([]string{
 			fmt.Sprintf("Scanned %d ClusterServiceVersion(s): none declare olm.maxOpenShiftVersion < %s", len(csvList.Items), deps.DesiredVersion),
-		},
+		}),
 	}
 }
 

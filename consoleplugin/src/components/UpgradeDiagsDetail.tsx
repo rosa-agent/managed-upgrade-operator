@@ -120,6 +120,7 @@ const StructuredFindingsList: React.FC<{ findings: StructuredFinding[] }> = ({ f
           ?? (sf.owner === 'customer' ? 'Admin action required'
             : sf.owner === 'service-team' ? 'Red Hat action required'
             : null);
+        const primaryResource = sf.resources?.[0];
         return (
           <div key={i} style={{
             padding: '8px 12px',
@@ -149,15 +150,15 @@ const StructuredFindingsList: React.FC<{ findings: StructuredFinding[] }> = ({ f
                   {ownerLabel}
                 </span>
               )}
-              {sf.resource && (
+              {primaryResource && (
                 <span style={{
                   display: 'inline-flex', alignItems: 'center', padding: '1px 7px',
                   borderRadius: T.radiusPill, fontSize: 10, fontFamily: 'monospace',
                   background: T.bgSecondary, color: T.textSubtle, border: `1px solid ${T.border}`,
                 }}>
-                  {sf.resource.kind}
-                  {sf.resource.namespace ? `/${sf.resource.namespace}` : ''}
-                  /{sf.resource.name}
+                  {primaryResource.kind}
+                  {primaryResource.namespace ? `/${primaryResource.namespace}` : ''}
+                  /{primaryResource.name}
                 </span>
               )}
             </div>
@@ -187,9 +188,8 @@ const CheckRowDetail: React.FC<{ c: DiagsCheckResult }> = ({ c }) => {
       : null
   );
 
-  const hasContent = c.execution.summary || c.action || c.execution.error ||
-    (c.execution.findings && c.execution.findings.length > 0) ||
-    (c.structuredFindings && c.structuredFindings.length > 0) || ownerLabel;
+  const hasContent = c.summary || c.action || c.error ||
+    (c.findings && c.findings.length > 0) || ownerLabel;
 
   if (!hasContent) {
     return <div style={{ padding: '8px 0', color: T.textMuted, fontSize: 13 }}>No additional details.</div>;
@@ -223,12 +223,12 @@ const CheckRowDetail: React.FC<{ c: DiagsCheckResult }> = ({ c }) => {
       )}
 
       {/* Summary text */}
-      {c.execution.summary && (
-        <div style={{ marginBottom: 8, fontSize: 14 }}>{c.execution.summary}</div>
+      {c.summary && (
+        <div style={{ marginBottom: 8, fontSize: 14 }}>{c.summary}</div>
       )}
 
       {/* Error */}
-      {c.execution.error && (
+      {c.error && (
         <div style={{
           marginBottom: 10, padding: '8px 12px',
           background: T.dangerBg,
@@ -236,24 +236,13 @@ const CheckRowDetail: React.FC<{ c: DiagsCheckResult }> = ({ c }) => {
           borderRadius: T.radiusSm, fontSize: 13, fontFamily: 'monospace',
           wordBreak: 'break-word',
         }}>
-          {c.execution.error}
+          {c.error}
         </div>
       )}
 
-      {/* Structured findings — rich per-finding cards when available */}
-      {c.structuredFindings && c.structuredFindings.length > 0 && (
-        <StructuredFindingsList findings={c.structuredFindings} />
-      )}
-
-      {/* Legacy string findings — only shown when no structured findings are present */}
-      {(!c.structuredFindings || c.structuredFindings.length === 0) &&
-        c.execution.findings && c.execution.findings.length > 0 && (
-        <div style={{ marginBottom: 8 }}>
-          <div style={{ fontWeight: 600, marginBottom: 4, fontSize: 13 }}>Findings:</div>
-          <List style={{ fontSize: 13 }}>
-            {c.execution.findings.map((f, i) => <ListItem key={i}>{f}</ListItem>)}
-          </List>
-        </div>
+      {/* Structured findings */}
+      {c.findings && c.findings.length > 0 && (
+        <StructuredFindingsList findings={c.findings} />
       )}
 
       {/* Action required */}
@@ -269,9 +258,9 @@ const CheckRowDetail: React.FC<{ c: DiagsCheckResult }> = ({ c }) => {
       )}
 
       {/* Elapsed time */}
-      {c.execution.startedAt && (
+      {c.startedAt && (
         <div style={{ marginTop: 10, fontSize: 12, color: T.textMuted }}>
-          Duration: {elapsed(c.execution.startedAt, c.execution.completedAt)}
+          Duration: {elapsed(c.startedAt, c.completedAt)}
         </div>
       )}
     </div>
@@ -298,10 +287,12 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
   const customerItems  = issueChecks.filter(c => c.owner === 'customer');
   const redHatItems    = issueChecks.filter(c => c.owner === 'service-team');
 
-  // Detect when diagnostics were run against the currently-installed cluster version.
-  // UpgradeTarget returns Skipped exactly when target == current, so it's a reliable signal.
+  // Backend computes targetMatchesCurrent; fall back to checking the UpgradeTarget check result
+  // for older CR versions that predate the status field.
   const targetMatchesCurrent =
+    s?.targetMatchesCurrent ??
     s?.checks?.find(c => c.name === 'UpgradeTarget')?.result === 'Skipped';
+
   const otherItems     = issueChecks.filter(c => !c.owner || (c.owner !== 'customer' && c.owner !== 'service-team'));
   const issueCount     = issueChecks.length;
   const hasErrors      = sorted.some(c => c.result === 'Error' || c.result === 'Failed');
@@ -410,7 +401,7 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
                 <th style={{ ...thStyle, width: 28, padding: '8px 6px' }} />
                 <th style={thStyle}>Check</th>
                 <th style={{ ...thStyle, width: 110 }}>Result</th>
-                <th style={{ ...thStyle, width: 100 }}>Status</th>
+                <th style={{ ...thStyle, width: 100 }}>Phase</th>
                 <th style={{ ...thStyle, width: 170 }}>Started</th>
               </tr>
             </thead>
@@ -418,9 +409,8 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
               {sorted.map((c) => {
                 const isExpanded   = !!expanded[c.name];
                 const borderColor  = checkBorderColor(c.result);
-                const stateLabel   = { Completed: 'Completed', Error: 'Error', Skipped: 'Skipped', TimedOut: 'Timed Out' }[c.execution.state] ?? c.execution.state;
-                const hasDetail    = c.execution.error || c.action || c.execution.summary ||
-                  (c.execution.findings?.length ?? 0) > 0 || (c.structuredFindings?.length ?? 0) > 0;
+                const hasDetail    = c.error || c.action || c.summary ||
+                  (c.findings?.length ?? 0) > 0;
 
                 return (
                   <React.Fragment key={c.name}>
@@ -457,9 +447,9 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
                       <td style={{ ...tdBase, whiteSpace: 'nowrap' }}>
                         <StatusBadge result={c.result} />
                       </td>
-                      <td style={{ ...tdBase, color: T.textSubtle }}>{stateLabel}</td>
+                      <td style={{ ...tdBase, color: T.textSubtle, fontSize: 12 }}>{c.checkPhase ?? '—'}</td>
                       <td style={{ ...tdBase, color: T.textMuted, fontSize: 12 }}>
-                        {fmt(c.execution.startedAt)}
+                        {fmt(c.startedAt)}
                       </td>
                     </tr>
                     {isExpanded && (

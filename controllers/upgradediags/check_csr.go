@@ -22,7 +22,8 @@ func (c *pendingCSRsCheck) DefaultTimeout() time.Duration { return 0 }
 func (c *pendingCSRsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
-func (c *pendingCSRsCheck) UpgradePhase() string { return "worker-upgrade" }
+func (c *pendingCSRsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *pendingCSRsCheck) IsBlocking() bool                      { return true }
 
 func (c *pendingCSRsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	csrList := &certificatesv1.CertificateSigningRequestList{}
@@ -31,7 +32,7 @@ func (c *pendingCSRsCheck) Run(ctx context.Context, deps CheckDependencies, logg
 			return CheckOutput{
 				Result:   upgradev1alpha1.CheckResultWarning,
 				Summary:  "RBAC not granted — cannot list CertificateSigningRequests",
-				Findings: []string{fmt.Sprintf("forbidden: %v", err)},
+				Findings: Infos([]string{fmt.Sprintf("forbidden: %v", err)}),
 				Owner:    upgradev1alpha1.OwnerServiceTeam,
 				Action:   "Add 'certificatesigningrequests' get+list permission for 'certificates.k8s.io' to the managed-upgrade-operator ClusterRole.",
 			}
@@ -69,13 +70,13 @@ func (c *pendingCSRsCheck) Run(ctx context.Context, deps CheckDependencies, logg
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d CertificateSigningRequest(s) pending approval — may block new nodes from joining", len(pending)),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Contact Red Hat support. Do not approve CSRs manually without verification of the requesting node identity.",
 		}
 	}
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  fmt.Sprintf("No pending CSRs (checked %d total)", len(csrList.Items)),
-		Findings: []string{fmt.Sprintf("All %d CertificateSigningRequest(s) are approved, denied, or already have a certificate", len(csrList.Items))},
+		Findings: Infos([]string{fmt.Sprintf("All %d CertificateSigningRequest(s) are approved, denied, or already have a certificate", len(csrList.Items))}),
 	}
 }

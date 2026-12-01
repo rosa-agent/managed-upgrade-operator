@@ -34,13 +34,23 @@ import (
 	. "github.com/onsi/gomega"
 )
 
+// findingMsgs extracts message strings from a []StructuredFinding for simple test assertions.
+func findingMsgs(findings []upgradev1alpha1.StructuredFinding) []string {
+	msgs := make([]string, len(findings))
+	for i, f := range findings {
+		msgs[i] = f.Message
+	}
+	return msgs
+}
+
 // testPanicCheck is a check that always panics — used to exercise runCheck panic recovery.
 type testPanicCheck struct{}
 
-func (c *testPanicCheck) Name() string                  { return "TestPanic" }
-func (c *testPanicCheck) Description() string            { return "always panics" }
-func (c *testPanicCheck) DefaultTimeout() time.Duration  { return 0 }
-func (c *testPanicCheck) UpgradePhase() string           { return "pre-checks" }
+func (c *testPanicCheck) Name() string                       { return "TestPanic" }
+func (c *testPanicCheck) Description() string                 { return "always panics" }
+func (c *testPanicCheck) DefaultTimeout() time.Duration       { return 0 }
+func (c *testPanicCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *testPanicCheck) IsBlocking() bool                    { return true }
 func (c *testPanicCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
@@ -349,19 +359,18 @@ var _ = Describe("PreflightController", func() {
 				Status: configv1.ClusterVersionStatus{Desired: configv1.Release{Version: "4.16.10"}},
 			}, nil)
 			result := runCheck(check, context.TODO(), deps, log, defaultCheckTimeout)
-			Expect(result.Execution.State).To(Equal(upgradev1alpha1.CheckCompleted))
 			Expect(result.Result).To(Equal(upgradev1alpha1.CheckPassed))
 			Expect(result.Description).NotTo(BeEmpty())
-			Expect(result.Execution.StartedAt).NotTo(BeNil())
-			Expect(result.Execution.CompletedAt).NotTo(BeNil())
+			Expect(result.StartedAt).NotTo(BeNil())
+			Expect(result.CompletedAt).NotTo(BeNil())
 		})
 
-		It("recovers from a panic and returns State=Error with service-team owner", func() {
+		It("recovers from a panic and returns Result=Error with service-team owner", func() {
 			check := &testPanicCheck{}
 			deps := CheckDependencies{}
 			result := runCheck(check, context.TODO(), deps, log, defaultCheckTimeout)
-			Expect(result.Execution.State).To(Equal(upgradev1alpha1.CheckError))
-			Expect(result.Execution.Error).To(ContainSubstring("something went wrong"))
+			Expect(result.Result).To(Equal(upgradev1alpha1.CheckResultError))
+			Expect(result.Error).To(ContainSubstring("something went wrong"))
 			Expect(result.Owner).To(Equal(upgradev1alpha1.OwnerServiceTeam))
 			Expect(result.Action).NotTo(BeEmpty())
 		})
@@ -456,7 +465,7 @@ var _ = Describe("PreflightController", func() {
 				}, nil)
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckPassed))
-				Expect(output.Findings).To(ContainElement("currentVersion=4.16.10"))
+				Expect(findingMsgs(output.Findings)).To(ContainElement("currentVersion=4.16.10"))
 			})
 
 			It("returns Error when GetClusterVersion fails", func() {
@@ -572,7 +581,7 @@ var _ = Describe("PreflightController", func() {
 				}, nil)
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckResultWarning))
-				Expect(output.Findings).To(ConsistOf(ContainSubstring("KubeNodeNotReady"), ContainSubstring("ClusterOperatorDown")))
+				Expect(findingMsgs(output.Findings)).To(ConsistOf(ContainSubstring("KubeNodeNotReady"), ContainSubstring("ClusterOperatorDown")))
 			})
 
 			It("returns Error when the metrics client cannot be built after retries", func() {
@@ -659,7 +668,7 @@ var _ = Describe("PreflightController", func() {
 				}, nil)
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckFailed))
-				Expect(output.Findings).To(ConsistOf("kube-apiserver", "etcd"))
+				Expect(findingMsgs(output.Findings)).To(ConsistOf("kube-apiserver", "etcd"))
 			})
 
 			It("returns Error when HasDegradedOperators fails", func() {
@@ -736,7 +745,7 @@ var _ = Describe("PreflightController", func() {
 				mockMachinery.EXPECT().IsNodeUpgrading(gomock.Any()).Return(false) // worker-2: manual
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckFailed))
-				Expect(output.Findings).To(ContainElement(ContainSubstring("worker-2")))
+				Expect(findingMsgs(output.Findings)).To(ContainElement(ContainSubstring("worker-2")))
 			})
 
 			It("returns Error when node list fails", func() {
@@ -807,7 +816,7 @@ var _ = Describe("PreflightController", func() {
 				mockMachinery.EXPECT().HasMemoryPressure(gomock.Any()).Return(true)
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckFailed))
-				Expect(output.Findings).To(ContainElement(ContainSubstring("worker-1")))
+				Expect(findingMsgs(output.Findings)).To(ContainElement(ContainSubstring("worker-1")))
 			})
 
 			It("returns Error when node list fails", func() {
@@ -982,7 +991,7 @@ var _ = Describe("PreflightController", func() {
 					})
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckResultWarning))
-				Expect(output.Findings).To(ContainElement(ContainSubstring("myapp-pdb")))
+				Expect(findingMsgs(output.Findings)).To(ContainElement(ContainSubstring("myapp-pdb")))
 			})
 
 			It("returns Passed when PDB covers infra pods but is not restrictive", func() {
@@ -1017,7 +1026,7 @@ var _ = Describe("PreflightController", func() {
 					})
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckPassed))
-				Expect(output.Findings).To(ContainElement(ContainSubstring("logging-pdb")))
+				Expect(findingMsgs(output.Findings)).To(ContainElement(ContainSubstring("logging-pdb")))
 			})
 
 			It("returns Warning when a restrictive PDB covers a DaemonSet targeting master nodes (delay risk, not MUO gate)", func() {
@@ -1054,8 +1063,8 @@ var _ = Describe("PreflightController", func() {
 					})
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckResultWarning))
-				Expect(output.Findings).To(ContainElement(ContainSubstring("node-exporter-pdb")))
-				Expect(output.Findings).To(ContainElement(ContainSubstring("node-exporter")))
+				Expect(findingMsgs(output.Findings)).To(ContainElement(ContainSubstring("node-exporter-pdb")))
+				Expect(findingMsgs(output.Findings)).To(ContainElement(ContainSubstring("node-exporter")))
 			})
 
 			It("returns Warning when a restrictive PDB covers a DaemonSet with infra toleration (delay risk, not MUO gate)", func() {
@@ -1087,7 +1096,7 @@ var _ = Describe("PreflightController", func() {
 					})
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckResultWarning))
-				Expect(output.Findings).To(ContainElement(ContainSubstring("fluentd-pdb")))
+				Expect(findingMsgs(output.Findings)).To(ContainElement(ContainSubstring("fluentd-pdb")))
 			})
 
 			It("returns Warning when a DaemonSet with wildcard toleration is covered by a restrictive PDB (delay risk, not MUO gate)", func() {
@@ -1119,7 +1128,7 @@ var _ = Describe("PreflightController", func() {
 					})
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckResultWarning))
-				Expect(output.Findings).To(ContainElement(ContainSubstring("kube-proxy-pdb")))
+				Expect(findingMsgs(output.Findings)).To(ContainElement(ContainSubstring("kube-proxy-pdb")))
 			})
 
 			It("does not flag a DaemonSet with no master/infra tolerations", func() {
@@ -1152,7 +1161,7 @@ var _ = Describe("PreflightController", func() {
 					})
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckPassed))
-				Expect(output.Findings).NotTo(ContainElement(ContainSubstring("worker-pdb")))
+				Expect(findingMsgs(output.Findings)).NotTo(ContainElement(ContainSubstring("worker-pdb")))
 			})
 
 			It("returns Error when node list fails", func() {
@@ -1230,7 +1239,7 @@ var _ = Describe("PreflightController", func() {
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckFailed))
 				Expect(output.Summary).To(ContainSubstring("AdminAckRequired"))
-				Expect(output.Findings).To(ContainElement(ContainSubstring("AdminAckRequired")))
+				Expect(findingMsgs(output.Findings)).To(ContainElement(ContainSubstring("AdminAckRequired")))
 			})
 
 			It("returns Error when GetClusterVersion fails", func() {
@@ -1311,7 +1320,7 @@ var _ = Describe("PreflightController", func() {
 					})
 				output := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 				Expect(output.Result).To(Equal(upgradev1alpha1.CheckPassed))
-				Expect(output.Findings).To(HaveLen(1))
+				Expect(findingMsgs(output.Findings)).To(HaveLen(1))
 			})
 
 			It("returns Warning when admin-acks ConfigMap is missing for a y-stream upgrade", func() {
@@ -1369,18 +1378,15 @@ var _ = Describe("PreflightController", func() {
 			results := reconciler.runChecks(context.TODO(), instance, log)
 			Expect(results).To(HaveLen(len(registeredChecks)))
 
-			var skipped, completed, errored int
+			var skipped, completed int
 			for _, r := range results {
-				switch r.Execution.State {
-				case upgradev1alpha1.CheckSkipped:
+				switch r.Result {
+				case upgradev1alpha1.CheckResultSkipped:
 					skipped++
-				case upgradev1alpha1.CheckCompleted:
+				default:
 					completed++
-				case upgradev1alpha1.CheckError:
-					errored++
 				}
 			}
-			_ = errored
 			Expect(completed).To(Equal(1))
 			Expect(skipped).To(Equal(len(registeredChecks) - 1))
 		})

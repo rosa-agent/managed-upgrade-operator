@@ -17,9 +17,6 @@ var _ = Describe("applyAggregates", func() {
 			checks[i] = upgradev1alpha1.DiagsCheckResult{
 				Name:   "check",
 				Result: r,
-				Execution: upgradev1alpha1.CheckExecution{
-					State: upgradev1alpha1.CheckCompleted,
-				},
 			}
 		}
 		return checks

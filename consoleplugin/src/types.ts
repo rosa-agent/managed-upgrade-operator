@@ -2,7 +2,7 @@ import type { K8sResourceCommon } from '@openshift-console/dynamic-plugin-sdk';
 
 export type CheckResult = 'Passed' | 'Warning' | 'Failed' | 'Error' | 'Skipped' | 'TimedOut' | 'Unknown';
 export type CheckOwner = 'customer' | 'service-team';
-export type CheckExecutionState = 'Completed' | 'Error' | 'Skipped' | 'TimedOut';
+export type CheckPhase = 'pre-checks' | 'control-plane' | 'operators' | 'worker-upgrade';
 export type FindingSeverity = 'critical' | 'high' | 'medium' | 'low';
 
 export interface ResourceReference {
@@ -15,40 +15,37 @@ export interface ResourceReference {
 export interface StructuredFinding {
   message: string;
   severity?: FindingSeverity;
+  isBlocking?: boolean;
   owner?: CheckOwner;
   ownerLabel?: string;
   action?: string;
-  resource?: ResourceReference;
+  resources?: ResourceReference[];
   documentationURL?: string;
   metadata?: Record<string, string>;
-}
-
-export interface CheckExecution {
-  state: CheckExecutionState;
-  startedAt?: string;
-  completedAt?: string;
-  summary?: string;
-  findings?: string[];
-  error?: string;
 }
 
 export interface DiagsCheckResult {
   name: string;
   description?: string;
   result: CheckResult;
+  isBlocking: boolean;
   owner?: CheckOwner;
   ownerLabel?: string;
   action?: string;
-  /** upgradePhase is injected by the backend from the check's UpgradePhase() method.
-   *  Values: "pre-checks" | "control-plane" | "operators" | "worker-upgrade".
-   *  Use this to correlate findings with their upgrade phase — no frontend mapping needed. */
-  upgradePhase?: string;
+  checkPhase?: CheckPhase;
   timeoutSeconds: number;
-  execution: CheckExecution;
-  structuredFindings?: StructuredFinding[];
+  startedAt?: string;
+  completedAt?: string;
+  summary?: string;
+  error?: string;
+  maxSeverity?: FindingSeverity;
+  findings?: StructuredFinding[];
 }
 
 export interface UpgradeDiagsCheckStatus {
+  clusterInfraName?: string;
+  apiServerURL?: string;
+  targetMatchesCurrent?: boolean;
   startedAt?: string;
   completedAt?: string;
   overallResult?: CheckResult;

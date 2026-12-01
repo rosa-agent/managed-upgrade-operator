@@ -23,7 +23,8 @@ func (c *clusterVersionCheck) DefaultTimeout() time.Duration  { return 0 }
 func (c *clusterVersionCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
-func (c *clusterVersionCheck) UpgradePhase() string { return "control-plane" }
+func (c *clusterVersionCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *clusterVersionCheck) IsBlocking() bool                       { return true }
 
 func (c *clusterVersionCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	cvClient := deps.CvClientBuilder.New(deps.Client)
@@ -43,7 +44,7 @@ func (c *clusterVersionCheck) Run(ctx context.Context, deps CheckDependencies, l
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  fmt.Sprintf("Cluster version %s", version),
-		Findings: []string{fmt.Sprintf("currentVersion=%s", version)},
+		Findings: Infos([]string{fmt.Sprintf("currentVersion=%s", version)}),
 	}
 }
 
@@ -55,7 +56,8 @@ func (c *upgradeInFlightCheck) DefaultTimeout() time.Duration  { return 0 }
 func (c *upgradeInFlightCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
-func (c *upgradeInFlightCheck) UpgradePhase() string { return "control-plane" }
+func (c *upgradeInFlightCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeInFlightCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeInFlightCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	cvClient := deps.CvClientBuilder.New(deps.Client)
@@ -73,10 +75,10 @@ func (c *upgradeInFlightCheck) Run(ctx context.Context, deps CheckDependencies, 
 			return CheckOutput{
 				Result:  upgradev1alpha1.CheckFailed,
 				Summary: fmt.Sprintf("Upgrade already in progress: %s", condition.Message),
-				Findings: []string{
+				Findings: Infos([]string{
 					fmt.Sprintf("Progressing=True: reason=%s", condition.Reason),
 					fmt.Sprintf("message=%s", condition.Message),
-				},
+				}),
 				Owner:  upgradev1alpha1.OwnerServiceTeam,
 				Action: "Wait for the in-progress upgrade to complete before starting another. Contact Red Hat support if the upgrade appears stuck.",
 			}
@@ -85,6 +87,6 @@ func (c *upgradeInFlightCheck) Run(ctx context.Context, deps CheckDependencies, 
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  "No upgrade in progress",
-		Findings: []string{"ClusterVersion Progressing condition is False (or not set)"},
+		Findings: Infos([]string{"ClusterVersion Progressing condition is False (or not set)"}),
 	}
 }

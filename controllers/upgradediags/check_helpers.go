@@ -17,6 +17,55 @@ const (
 
 var prometheusRetryBase = 2 * time.Second
 
+// ownerLabel returns the user-facing label for a CheckOwner value.
+// Shared by runCheck and FindingBuilder so the mapping stays in one place.
+func ownerLabel(o upgradev1alpha1.CheckOwner) string {
+	switch o {
+	case upgradev1alpha1.OwnerCustomer:
+		return "Admin action required"
+	case upgradev1alpha1.OwnerServiceTeam:
+		return "Red Hat action required"
+	default:
+		return ""
+	}
+}
+
+// Infof creates a minimal informational StructuredFinding from a format string.
+// Use for simple advisory messages that do not need severity, owner, or resources.
+func Infof(format string, args ...any) upgradev1alpha1.StructuredFinding {
+	return upgradev1alpha1.StructuredFinding{Message: fmt.Sprintf(format, args...)}
+}
+
+// Infos converts a slice of plain strings into informational StructuredFindings.
+// Use at the CheckOutput boundary when findings are built as []string internally
+// or come from an external source.
+func Infos(msgs []string) []upgradev1alpha1.StructuredFinding {
+	out := make([]upgradev1alpha1.StructuredFinding, len(msgs))
+	for i, m := range msgs {
+		out[i] = upgradev1alpha1.StructuredFinding{Message: m}
+	}
+	return out
+}
+
+// maxSeverity returns the highest severity found among a slice of findings.
+func maxSeverity(findings []upgradev1alpha1.StructuredFinding) upgradev1alpha1.FindingSeverity {
+	order := map[upgradev1alpha1.FindingSeverity]int{
+		upgradev1alpha1.FindingSeverityCritical: 4,
+		upgradev1alpha1.FindingSeverityHigh:     3,
+		upgradev1alpha1.FindingSeverityMedium:   2,
+		upgradev1alpha1.FindingSeverityLow:      1,
+	}
+	var best upgradev1alpha1.FindingSeverity
+	bestRank := 0
+	for _, f := range findings {
+		if r := order[f.Severity]; r > bestRank {
+			bestRank = r
+			best = f.Severity
+		}
+	}
+	return best
+}
+
 // resolveCheckTimeout returns the timeout to apply to a single check.
 // Priority: check.DefaultTimeout() > spec.DefaultCheckTimeoutSeconds > 30s constant.
 func resolveCheckTimeout(check DiagnosticsCheck, spec upgradev1alpha1.UpgradeDiagsCheckSpec) time.Duration {
@@ -29,139 +78,103 @@ func resolveCheckTimeout(check DiagnosticsCheck, spec upgradev1alpha1.UpgradeDia
 	return defaultCheckTimeout
 }
 
-// runCheck executes a ReadinessCheck with timeout, panic recovery, timing, and
-// framework-level field injection (Description, Owner, Action). Check authors
-// only need to return a CheckOutput.
-func runCheck(check DiagnosticsCheck, ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) (result upgradev1alpha1.DiagsCheckResult) {
+// runCheck executes a DiagnosticsCheck with timeout, panic recovery, timing, and
+// framework-level field injection. Check authors only need to return a CheckOutput.
+func runCheck(check DiagnosticsCheck, ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) (r upgradev1alpha1.DiagsCheckResult) {
 	start := metav1.Now()
 	checkCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	defer func() {
 		if p := recover(); p != nil {
-			result = withTiming(
-				withAction(withOwner(withDesc(
-					errorResult(check.Name(), fmt.Sprintf("check panicked: %v", p), timeout),
-					check.Description()),
-					upgradev1alpha1.OwnerServiceTeam),
-					"Contact Red Hat support — this check panicked unexpectedly."),
-				start, metav1.Now())
+			end := metav1.Now()
+			r = upgradev1alpha1.DiagsCheckResult{
+				Name:           check.Name(),
+				Description:    check.Description(),
+				Result:         upgradev1alpha1.CheckResultError,
+				IsBlocking:     true,
+				Owner:          upgradev1alpha1.OwnerServiceTeam,
+				OwnerLabel:     ownerLabel(upgradev1alpha1.OwnerServiceTeam),
+				Action:         "Contact Red Hat support — this check panicked unexpectedly.",
+				CheckPhase:     check.CheckPhase(),
+				TimeoutSeconds: int32(timeout.Seconds()),
+				StartedAt:      &start,
+				CompletedAt:    &end,
+				Error:          fmt.Sprintf("check panicked: %v", p),
+			}
 		}
 	}()
 
 	output := check.Run(checkCtx, deps, logger, timeout)
+	end := metav1.Now()
 
 	owner := output.Owner
 	if owner == "" {
 		owner = check.DefaultOwner()
 	}
 
-	var r upgradev1alpha1.DiagsCheckResult
-	if output.Result == upgradev1alpha1.CheckResultError {
-		errMsg := output.Error
-		if errMsg == "" {
-			errMsg = "check returned an error result without an error message"
+	r = upgradev1alpha1.DiagsCheckResult{
+		Name:           check.Name(),
+		Description:    check.Description(),
+		Result:         output.Result,
+		CheckPhase:     check.CheckPhase(),
+		TimeoutSeconds: int32(timeout.Seconds()),
+		StartedAt:      &start,
+		CompletedAt:    &end,
+		Summary:        output.Summary,
+		Action:         output.Action,
+		Findings:       output.Findings,
+		MaxSeverity:    maxSeverity(output.Findings),
+	}
+
+	// Framework rules:
+	// - Error results are always service-team owned.
+	// - IsBlocking only true when check declares it and result is Failed.
+	// - Owner/OwnerLabel cleared on Passed/Skipped results.
+	switch output.Result {
+	case upgradev1alpha1.CheckResultError:
+		r.Owner = upgradev1alpha1.OwnerServiceTeam
+		r.OwnerLabel = ownerLabel(upgradev1alpha1.OwnerServiceTeam)
+		r.Error = output.Error
+		if r.Error == "" {
+			r.Error = "check returned an error result without an error message"
 		}
-		r = errorResult(check.Name(), errMsg, timeout)
-	} else {
-		r = completedResult(check.Name(), output.Result, output.Summary, output.Findings, timeout)
+		r.IsBlocking = true
+	case upgradev1alpha1.CheckFailed:
+		r.Owner = owner
+		r.OwnerLabel = ownerLabel(owner)
+		r.IsBlocking = check.IsBlocking()
+	case upgradev1alpha1.CheckResultWarning:
+		r.Owner = owner
+		r.OwnerLabel = ownerLabel(owner)
 	}
-	r = withDesc(r, check.Description())
-	r = withOwner(r, owner)
-	if output.Action != "" {
-		r = withAction(r, output.Action)
-	}
-	if len(output.StructuredFindings) > 0 {
-		r.StructuredFindings = output.StructuredFindings
-		// Auto-populate string Findings from structured findings for backwards compat.
-		if len(r.Execution.Findings) == 0 {
-			for _, sf := range output.StructuredFindings {
-				r.Execution.Findings = append(r.Execution.Findings, sf.Message)
-			}
-		}
-	}
-	return withPhase(withTiming(r, start, metav1.Now()), check.UpgradePhase())
+	// Passed and Skipped: Owner/OwnerLabel and IsBlocking stay zero values.
+
+	return r
 }
 
 func timedOutResult(check DiagnosticsCheck, timeout time.Duration) upgradev1alpha1.DiagsCheckResult {
-	return withPhase(withDesc(upgradev1alpha1.DiagsCheckResult{
+	return upgradev1alpha1.DiagsCheckResult{
 		Name:           check.Name(),
+		Description:    check.Description(),
 		Result:         upgradev1alpha1.CheckResultTimedOut,
+		IsBlocking:     true,
 		Owner:          upgradev1alpha1.OwnerServiceTeam,
+		OwnerLabel:     ownerLabel(upgradev1alpha1.OwnerServiceTeam),
 		Action:         "Increase spec.overallTimeoutSeconds or reduce the number of checks.",
+		CheckPhase:     check.CheckPhase(),
 		TimeoutSeconds: int32(timeout.Seconds()),
-		Execution:      upgradev1alpha1.CheckExecution{State: upgradev1alpha1.CheckTimedOut},
-	}, check.Description()), check.UpgradePhase())
+	}
 }
 
 func skippedResult(check DiagnosticsCheck, timeout time.Duration) upgradev1alpha1.DiagsCheckResult {
-	return withPhase(withDesc(upgradev1alpha1.DiagsCheckResult{
+	return upgradev1alpha1.DiagsCheckResult{
 		Name:           check.Name(),
+		Description:    check.Description(),
 		Result:         upgradev1alpha1.CheckResultSkipped,
-		Owner:          check.DefaultOwner(),
+		CheckPhase:     check.CheckPhase(),
 		TimeoutSeconds: int32(timeout.Seconds()),
-		Execution:      upgradev1alpha1.CheckExecution{State: upgradev1alpha1.CheckSkipped},
-	}, check.Description()), check.UpgradePhase())
-}
-
-func completedResult(name string, result upgradev1alpha1.CheckResult, summary string, findings []string, timeout time.Duration) upgradev1alpha1.DiagsCheckResult {
-	return upgradev1alpha1.DiagsCheckResult{
-		Name:           name,
-		Result:         result,
-		TimeoutSeconds: int32(timeout.Seconds()),
-		Execution: upgradev1alpha1.CheckExecution{
-			State:    upgradev1alpha1.CheckCompleted,
-			Summary:  summary,
-			Findings: findings,
-		},
 	}
-}
-
-func errorResult(name, errMsg string, timeout time.Duration) upgradev1alpha1.DiagsCheckResult {
-	return upgradev1alpha1.DiagsCheckResult{
-		Name:           name,
-		Result:         upgradev1alpha1.CheckResultError,
-		TimeoutSeconds: int32(timeout.Seconds()),
-		Execution: upgradev1alpha1.CheckExecution{
-			State: upgradev1alpha1.CheckError,
-			Error: errMsg,
-		},
-	}
-}
-
-func withDesc(r upgradev1alpha1.DiagsCheckResult, desc string) upgradev1alpha1.DiagsCheckResult {
-	r.Description = desc
-	return r
-}
-
-func withTiming(r upgradev1alpha1.DiagsCheckResult, start, end metav1.Time) upgradev1alpha1.DiagsCheckResult {
-	r.Execution.StartedAt = &start
-	r.Execution.CompletedAt = &end
-	return r
-}
-
-func withOwner(r upgradev1alpha1.DiagsCheckResult, owner upgradev1alpha1.CheckOwner) upgradev1alpha1.DiagsCheckResult {
-	r.Owner = owner
-	// Set the user-facing label so the console plugin doesn't need to translate codes
-	switch owner {
-	case upgradev1alpha1.OwnerCustomer:
-		r.OwnerLabel = "Admin action required"
-	case upgradev1alpha1.OwnerServiceTeam:
-		r.OwnerLabel = "Red Hat action required"
-	default:
-		r.OwnerLabel = ""
-	}
-	return r
-}
-
-func withAction(r upgradev1alpha1.DiagsCheckResult, action string) upgradev1alpha1.DiagsCheckResult {
-	r.Action = action
-	return r
-}
-
-func withPhase(r upgradev1alpha1.DiagsCheckResult, phase string) upgradev1alpha1.DiagsCheckResult {
-	r.UpgradePhase = phase
-	return r
 }
 
 func createFakeUpgradeConfig(targetVersion string) *upgradev1alpha1.UpgradeConfig {

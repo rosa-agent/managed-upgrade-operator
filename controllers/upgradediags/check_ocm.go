@@ -67,7 +67,8 @@ func (c *ocmLimitedSupportCheck) DefaultTimeout() time.Duration { return 30 * ti
 func (c *ocmLimitedSupportCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
-func (c *ocmLimitedSupportCheck) UpgradePhase() string { return "pre-checks" }
+func (c *ocmLimitedSupportCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *ocmLimitedSupportCheck) IsBlocking() bool                        { return true }
 
 func (c *ocmLimitedSupportCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	ocmClient, err := ocmClientFromDeps(ctx, deps)
@@ -83,7 +84,7 @@ func (c *ocmLimitedSupportCheck) Run(ctx context.Context, deps CheckDependencies
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultSkipped,
 			Summary:  "OCM not configured — Limited Support check skipped",
-			Findings: []string{"OCM base URL not set in MUO config; this check requires OCM connectivity"},
+			Findings: Infos([]string{"OCM base URL not set in MUO config; this check requires OCM connectivity"}),
 		}
 	}
 
@@ -142,7 +143,7 @@ func (c *ocmLimitedSupportCheck) Run(ctx context.Context, deps CheckDependencies
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  fmt.Sprintf("Cluster is in Limited Support due to version end-of-life (%d reason(s)) — upgrading will resolve this", len(reasons)),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Upgrade the cluster to a supported version to exit Limited Support.",
 		}
 	}
@@ -150,7 +151,7 @@ func (c *ocmLimitedSupportCheck) Run(ctx context.Context, deps CheckDependencies
 	return CheckOutput{
 		Result:  upgradev1alpha1.CheckFailed,
 		Summary: fmt.Sprintf("Cluster is in Limited Support with %d active reason(s) — upgrade may be blocked until resolved", len(reasons)),
-		Findings: findings,
+		Findings: Infos(findings),
 		Action:  "Review the Limited Support reasons above and contact Red Hat support to resolve them before upgrading.",
 	}
 }
@@ -165,7 +166,8 @@ func (c *ocmUpgradePolicyCheck) DefaultTimeout() time.Duration { return 30 * tim
 func (c *ocmUpgradePolicyCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
-func (c *ocmUpgradePolicyCheck) UpgradePhase() string { return "pre-checks" }
+func (c *ocmUpgradePolicyCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *ocmUpgradePolicyCheck) IsBlocking() bool                        { return true }
 
 func (c *ocmUpgradePolicyCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	ocmClient, err := ocmClientFromDeps(ctx, deps)
@@ -181,7 +183,7 @@ func (c *ocmUpgradePolicyCheck) Run(ctx context.Context, deps CheckDependencies,
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultSkipped,
 			Summary:  "OCM not configured — upgrade policy check skipped",
-			Findings: []string{"OCM base URL not set in MUO config; this check requires OCM connectivity"},
+			Findings: Infos([]string{"OCM base URL not set in MUO config; this check requires OCM connectivity"}),
 		}
 	}
 
@@ -249,7 +251,7 @@ func (c *ocmUpgradePolicyCheck) Run(ctx context.Context, deps CheckDependencies,
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("OCM upgrade policy blocked: %s", strings.Join(blocked, "; ")),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Review the upgrade policy state in OCM. If spec.pausedUntil is set (e.g. by Terraform), clear it to unblock the upgrade schedule.",
 		}
 	}
@@ -257,6 +259,6 @@ func (c *ocmUpgradePolicyCheck) Run(ctx context.Context, deps CheckDependencies,
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  fmt.Sprintf("OCM upgrade policy state is healthy (%d policy/policies)", policies.Total()),
-		Findings: findings,
+		Findings: Infos(findings),
 	}
 }

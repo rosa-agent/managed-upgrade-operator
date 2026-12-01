@@ -28,7 +28,8 @@ func (c *consolePluginReferencesCheck) DefaultTimeout() time.Duration { return 3
 func (c *consolePluginReferencesCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *consolePluginReferencesCheck) UpgradePhase() string { return "operators" }
+func (c *consolePluginReferencesCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseOperators }
+func (c *consolePluginReferencesCheck) IsBlocking() bool                    { return true }
 
 func (c *consolePluginReferencesCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	pluginList := &unstructured.UnstructuredList{}
@@ -38,7 +39,7 @@ func (c *consolePluginReferencesCheck) Run(ctx context.Context, deps CheckDepend
 			return CheckOutput{
 				Result:   upgradev1alpha1.CheckPassed,
 				Summary:  "ConsolePlugin CRD not present — no plugins to check",
-				Findings: []string{"ConsolePlugin API not available on this cluster"},
+				Findings: Infos([]string{"ConsolePlugin API not available on this cluster"}),
 			}
 		}
 		return CheckOutput{
@@ -82,14 +83,14 @@ func (c *consolePluginReferencesCheck) Run(ctx context.Context, deps CheckDepend
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d ConsolePlugin(s) reference Services that do not exist", len(orphaned)),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Remove orphaned ConsolePlugin CRs: oc delete consoleplugin <name>. The console operator will degrade until these are removed.",
 		}
 	}
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  fmt.Sprintf("All %d ConsolePlugin(s) reference valid Services", len(pluginList.Items)),
-		Findings: findings,
+		Findings: Infos(findings),
 	}
 }
 

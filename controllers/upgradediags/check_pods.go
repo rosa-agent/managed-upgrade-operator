@@ -25,7 +25,8 @@ func (c *stuckTerminatingPodsCheck) DefaultTimeout() time.Duration { return 60 *
 func (c *stuckTerminatingPodsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *stuckTerminatingPodsCheck) UpgradePhase() string { return "worker-upgrade" }
+func (c *stuckTerminatingPodsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *stuckTerminatingPodsCheck) IsBlocking() bool                      { return true }
 
 func (c *stuckTerminatingPodsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	pods := &corev1.PodList{}
@@ -68,7 +69,7 @@ func (c *stuckTerminatingPodsCheck) Run(ctx context.Context, deps CheckDependenc
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d pod(s) have been Terminating for >%s and may block node drain", len(stuck), stuckTerminatingThreshold),
-			Findings: findings,
+			Findings: Infos(findings),
 			Owner:    owner,
 			Action:   "Identify and force-delete the listed pods only after confirming it is safe: oc delete pod <name> -n <ns> --grace-period=0 --force",
 		}
@@ -76,9 +77,9 @@ func (c *stuckTerminatingPodsCheck) Run(ctx context.Context, deps CheckDependenc
 	return CheckOutput{
 		Result:  upgradev1alpha1.CheckPassed,
 		Summary: "No pods stuck in Terminating state",
-		Findings: []string{
+		Findings: Infos([]string{
 			fmt.Sprintf("Checked %d pod(s): none have been Terminating for more than %s", len(pods.Items), stuckTerminatingThreshold),
-		},
+		}),
 	}
 }
 

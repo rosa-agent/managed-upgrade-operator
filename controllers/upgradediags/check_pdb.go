@@ -28,7 +28,8 @@ func (c *podDisruptionBudgetsCheck) DefaultTimeout() time.Duration { return 60 *
 func (c *podDisruptionBudgetsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *podDisruptionBudgetsCheck) UpgradePhase() string { return "worker-upgrade" }
+func (c *podDisruptionBudgetsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *podDisruptionBudgetsCheck) IsBlocking() bool                      { return true }
 
 func (c *podDisruptionBudgetsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	if deps.DvoClientBuilder == nil {
@@ -71,14 +72,14 @@ func (c *podDisruptionBudgetsCheck) Run(ctx context.Context, deps CheckDependenc
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  "Upgrade validation failed: blocking PDBs or invalid PDB configuration detected",
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Adjust PodDisruptionBudgets in openshift-* namespaces to allow at least one pod to be unavailable during node drains (MaxUnavailable≥1 or MinAvailable<100%).",
 		}
 	}
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  "Upgrade validation passed: no blocking PDBs",
-		Findings: findings,
+		Findings: Infos(findings),
 	}
 }
 
@@ -90,7 +91,8 @@ func (c *pdbMasterInfraExtendedCheck) DefaultTimeout() time.Duration { return 60
 func (c *pdbMasterInfraExtendedCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *pdbMasterInfraExtendedCheck) UpgradePhase() string { return "worker-upgrade" }
+func (c *pdbMasterInfraExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *pdbMasterInfraExtendedCheck) IsBlocking() bool                      { return true }
 
 func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	nodeList := &corev1.NodeList{}
@@ -195,7 +197,7 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 			// authoritative MUO pre-upgrade gate.
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  fmt.Sprintf("Found %d restrictive PDB(s) that may delay drain of %d master/infra node(s) during upgrade", len(blocking), len(masterInfraNames)),
-			Findings: findings,
+			Findings: Infos(findings),
 			Action:   "Consider adjusting the listed PodDisruptionBudgets to allow node drains, or move workloads off master/infra nodes to avoid upgrade delays.",
 		}
 	}
@@ -206,7 +208,7 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  summary,
-		Findings: findings,
+		Findings: Infos(findings),
 	}
 }
 
@@ -328,7 +330,8 @@ func (c *pdbDrainSafetyCheck) DefaultTimeout() time.Duration { return 60 * time.
 func (c *pdbDrainSafetyCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
-func (c *pdbDrainSafetyCheck) UpgradePhase() string { return "worker-upgrade" }
+func (c *pdbDrainSafetyCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *pdbDrainSafetyCheck) IsBlocking() bool                      { return true }
 
 func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
 	pdbList := &policyv1.PodDisruptionBudgetList{}
@@ -413,13 +416,13 @@ func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Summary:            fmt.Sprintf("%d PDB(s) will stall node drain (disruptionsAllowed=0, currentHealthy>0)", len(blockingStructured)),
 			Owner:              owner,
 			Action:             "MUO will wait up to PDBForceDrainTimeout minutes before force-draining. For admin PDBs: coordinate with the application owner to scale up pods or temporarily relax the PDB. For Red Hat PDBs: contact Red Hat support.",
-			StructuredFindings: allStructured,
+			Findings: allStructured,
 		}
 	}
 
 	return CheckOutput{
 		Result:             upgradev1alpha1.CheckPassed,
 		Summary:            fmt.Sprintf("All %d PDB(s) allow node drain (disruptionsAllowed>0 or currentHealthy=0)", len(pdbList.Items)),
-		StructuredFindings: allStructured,
+		Findings: allStructured,
 	}
 }

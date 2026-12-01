@@ -317,6 +317,7 @@ export const UpgradeDiagsPage: React.FC = () => {
                   const description = pfc.metadata?.annotations?.[UPGRADEDIAGS_DESCRIPTION_ANNOTATION];
                   const border      = resultBorder(pfc.status?.overallResult);
                   const targetMatchesCurrent =
+                    pfc.status?.targetMatchesCurrent ??
                     pfc.status?.checks?.find(c => c.name === 'UpgradeTarget')?.result === 'Skipped';
 
                   const rowBg = isExpanded

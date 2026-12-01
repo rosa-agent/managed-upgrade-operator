@@ -163,7 +163,7 @@ var _ = Describe("upgrade target checks", func() {
 			mockCv.EXPECT().GetClusterVersion().Return(cv, nil)
 			out := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
 			Expect(out.Result).To(Equal(upgradev1alpha1.CheckPassed))
-			Expect(out.Findings).To(ContainElement("targetVersion=4.14.11"))
+			Expect(findingMsgs(out.Findings)).To(ContainElement("targetVersion=4.14.11"))
 		})
 
 		It("returns Failed when version is not found", func() {
@@ -297,7 +297,7 @@ var _ = Describe("upgrade target checks", func() {
 			mockCvBuilder.EXPECT().New(gomock.Any()).Return(mockCv)
 			mockCv.EXPECT().GetClusterVersion().Return(cv, nil)
 			out := check.Run(context.TODO(), deps, log, defaultCheckTimeout)
-			Expect(out.Findings).To(ContainElement("upgradeType=z-stream"))
+			Expect(findingMsgs(out.Findings)).To(ContainElement("upgradeType=z-stream"))
 		})
 
 		It("returns Failed when conditional risk applies (CVO evaluated, not recommended)", func() {
