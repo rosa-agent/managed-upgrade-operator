@@ -3,9 +3,8 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.16.4
+    controller-gen.kubebuilder.io/version: v0.20.1
     package-operator.run/phase: crds
-    package-operator.run/collision-protection: IfNoController
   name: upgradediagschecks.upgrade.managed.openshift.io
 spec:
   group: upgrade.managed.openshift.io
@@ -14,345 +13,414 @@ spec:
     listKind: UpgradeDiagsCheckList
     plural: upgradediagschecks
     shortNames:
-      - pfc
+    - udc
     singular: upgradediagscheck
   scope: Namespaced
   versions:
-    - additionalPrinterColumns:
-        - jsonPath: .spec.desired.version
-          name: version
-          type: string
-        - jsonPath: .spec.desired.channel
-          name: channel
-          type: string
-        - jsonPath: .spec.type
-          name: type
-          type: string
-        - jsonPath: .status.overallResult
-          name: status
-          type: string
-          description: Overall check result
-        - jsonPath: .status.checksPassed
-          name: passed
-          type: integer
-        - jsonPath: .status.checksWarned
-          name: warned
-          type: integer
-        - jsonPath: .status.checksFailed
-          name: failed
-          type: integer
-        - jsonPath: .status.completedAt
-          name: completed
-          type: string
-      name: v1alpha1
-      schema:
-        openAPIV3Schema:
-          description: UpgradeDiagsCheck is the Schema for on-demand cluster upgrade readiness checks.
-          properties:
-            apiVersion:
-              description: |-
-                APIVersion defines the versioned schema of this representation of an object.
-                Servers should convert recognized schemas to the latest internal value, and
-                may reject unrecognized values.
-                More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
-              type: string
-            kind:
-              description: |-
-                Kind is a string value representing the REST resource this object represents.
-                May be inferred from the endpoint the client submits requests to.
-                Cannot be updated.
-                In CamelCase.
-                More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
-              type: string
-            metadata:
-              type: object
-            spec:
-              description: UpgradeDiagsCheckSpec defines the target upgrade to check readiness for.
-              properties:
-                capacityReservation:
-                  description: CapacityReservation is reserved for future use.
-                  properties:
-                    nodes:
-                      description: Nodes defines the nodes to reserve capacity on.
-                      type: integer
-                  type: object
-                checkTimeoutSeconds:
-                  default: 30
-                  description: CheckTimeoutSeconds is the maximum number of seconds each individual check may run before it is cancelled and recorded as State=Error.
-                  format: int32
-                  type: integer
-                checks:
-                  description: Checks is an optional allowlist of check names to run. When empty, all checks run.
-                  items:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.desired.version
+      name: version
+      type: string
+    - jsonPath: .spec.desired.channel
+      name: channel
+      type: string
+    - jsonPath: .spec.type
+      name: type
+      type: string
+    - description: Overall check result
+      jsonPath: .status.overallResult
+      name: status
+      type: string
+    - jsonPath: .status.checksPassed
+      name: passed
+      type: integer
+    - jsonPath: .status.checksWarned
+      name: warned
+      type: integer
+    - jsonPath: .status.checksFailed
+      name: failed
+      type: integer
+    - jsonPath: .status.completedAt
+      name: completed
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          UpgradeDiagsCheck is the Schema for on-demand cluster upgrade diagnostics checks.
+          Creating one runs pre-upgrade health checks without scheduling or starting an upgrade.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              UpgradeDiagsCheckSpec defines the target upgrade to run diagnostics for.
+              It embeds UpgradeConfigSpec so that all UpgradeConfig fields (type, desired version,
+              PDBForceDrainTimeout, etc.) are inherited automatically.
+            properties:
+              PDBForceDrainTimeout:
+                description: The maximum grace period granted to a node whose drain
+                  is blocked by a Pod Disruption Budget, before that drain is forced.
+                  Measured in minutes. The minimum accepted value is 0 and in this
+                  case it will trigger force drain after the expectedNodeDrainTime
+                  lapsed.
+                format: int32
+                minimum: 0
+                type: integer
+              capacityReservation:
+                description: Specify if scaling up an extra node for capacity reservation
+                  before upgrade starts is needed
+                type: boolean
+              checks:
+                description: |-
+                  Checks is an optional allowlist of check names to run. When empty, all checks run.
+                  Checks not in this list are recorded with Result=Skipped.
+                items:
+                  type: string
+                type: array
+              defaultCheckTimeoutSeconds:
+                default: 30
+                description: |-
+                  DefaultCheckTimeoutSeconds is the per-check timeout fallback used when a check
+                  does not declare its own timeout. Defaults to 30 seconds.
+                format: int32
+                type: integer
+              desired:
+                description: Specify the desired OpenShift release
+                properties:
+                  channel:
+                    description: Channel used for upgrades
                     type: string
-                  type: array
-                desired:
-                  description: Desired is the target version and channel for upgrade.
+                  image:
+                    description: Image reference used for upgrades
+                    type: string
+                  version:
+                    description: Version of openshift release
+                    type: string
+                type: object
+              overallTimeoutSeconds:
+                description: |-
+                  OverallTimeoutSeconds is the maximum total wall-clock time allowed for all checks
+                  to complete. If this deadline is reached, any checks that have not yet started are
+                  recorded with Result=TimedOut. Checks already running receive a cancelled context
+                  and are recorded as Result=Error. When 0 (default), there is no overall deadline.
+                format: int32
+                type: integer
+              type:
+                description: Type indicates the ClusterUpgrader implementation to
+                  use to perform an upgrade of the cluster
+                enum:
+                - OSD
+                - ARO
+                type: string
+              upgradeAt:
+                description: Specify the upgrade start time
+                type: string
+            required:
+            - PDBForceDrainTimeout
+            - desired
+            - type
+            - upgradeAt
+            type: object
+          status:
+            description: UpgradeDiagsCheckStatus reports the outcome of all diagnostics
+              checks.
+            properties:
+              apiServerURL:
+                description: APIServerURL is the cluster's API server URL (Infrastructure.status.apiServerURL).
+                type: string
+              checks:
+                items:
+                  description: DiagsCheckResult holds the flat result for a single
+                    diagnostics check.
                   properties:
-                    channel:
+                    action:
+                      description: Action is the recommended next step when Result
+                        is Failed or Error.
                       type: string
-                    version:
+                    checkPhase:
+                      description: CheckPhase identifies which upgrade phase this
+                        check most directly validates.
+                      enum:
+                      - pre-checks
+                      - control-plane
+                      - operators
+                      - worker-upgrade
                       type: string
-                  required:
-                    - channel
-                    - version
-                  type: object
-                pdbForceDrainTimeout:
-                  description: PDBForceDrainTimeout is the drain timeout in seconds.
-                  format: int32
-                  type: integer
-                type:
-                  description: Type identifies the platform (OSD or ARO).
-                  enum:
-                    - OSD
-                    - ARO
-                  type: string
-                upgradeAt:
-                  description: UpgradeAt is reserved for future use.
-                  format: date-time
-                  type: string
-              required:
-                - desired
-                - type
-              type: object
-            status:
-              description: UpgradeDiagsCheckStatus reports the outcome of all checks.
-              properties:
-                clusterInfraName:
-                  description: ClusterInfraName is the cluster's infrastructure name (Infrastructure.status.infrastructureName).
-                  type: string
-                apiServerURL:
-                  description: APIServerURL is the cluster's API server URL (Infrastructure.status.apiServerURL).
-                  type: string
-                startedAt:
-                  description: StartedAt is when the first check began running.
-                  format: date-time
-                  type: string
-                completedAt:
-                  description: CompletedAt is when all checks finished.
-                  format: date-time
-                  type: string
-                overallResult:
-                  description: |-
-                    OverallResult is the top-level verdict once all checks complete.
-                    Passed: all checks passed (warnings may be present).
-                    Warning: at least one check warned but none failed or errored.
-                    Failed: at least one check failed or errored.
-                  enum:
-                    - Passed
-                    - Warning
-                    - Failed
-                  type: string
-                checksPassed:
-                  description: ChecksPassed is the number of checks that returned Passed.
-                  type: integer
-                checksWarned:
-                  description: ChecksWarned is the number of checks that returned Warning.
-                  type: integer
-                checksFailed:
-                  description: ChecksFailed is the number of checks that returned Failed.
-                  type: integer
-                checksErrored:
-                  description: ChecksErrored is the number of checks that returned Error or could not run.
-                  type: integer
-                conditions:
-                  description: |-
-                    Conditions exposes run state as standard Kubernetes conditions.
-                    The Complete condition becomes True when all checks finish; Reason carries
-                    the outcome (Passed, Warning, or Failed).
-                    Use: oc wait --for=condition=Complete --timeout=5m pfc/<name>
-                  items:
-                    description: Condition contains details for one aspect of the current state of this API Resource.
-                    properties:
-                      lastTransitionTime:
-                        description: LastTransitionTime is the last time the condition transitioned from one status to another.
-                        format: date-time
-                        type: string
-                      message:
-                        description: Message is a human readable message indicating details about the transition.
-                        maxLength: 32768
-                        type: string
-                      observedGeneration:
-                        description: ObservedGeneration represents the .metadata.generation that the condition was set based upon.
-                        format: int64
-                        minimum: 0
-                        type: integer
-                      reason:
-                        description: Reason contains a programmatic identifier indicating the reason for the condition's last transition.
-                        maxLength: 1024
-                        minLength: 1
-                        pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
-                        type: string
-                      status:
-                        description: Status of the condition, one of True, False, Unknown.
-                        enum:
-                          - "True"
-                          - "False"
-                          - Unknown
-                        type: string
-                      type:
-                        description: Type of condition in CamelCase.
-                        maxLength: 316
-                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
-                        type: string
-                    required:
-                      - lastTransitionTime
-                      - message
-                      - reason
-                      - status
-                      - type
-                    type: object
-                  type: array
-                  x-kubernetes-list-map-keys:
-                    - type
-                  x-kubernetes-list-type: map
-                checks:
-                  description: Checks contains per-check results with findings and recommended actions.
-                  items:
-                    description: ReadinessCheckResult holds the result and execution details for a single readiness check.
-                    properties:
-                      name:
-                        description: Name identifies the check (e.g. "CriticalAlerts", "ClusterOperators").
-                        type: string
-                      description:
-                        description: Description is a human-readable explanation of what this check validates.
-                        type: string
-                      result:
+                    completedAt:
+                      description: CompletedAt is when this individual check finished
+                        executing.
+                      format: date-time
+                      type: string
+                    description:
+                      description: Description is a human-readable explanation of
+                        what this check validates and why it matters.
+                      type: string
+                    error:
+                      description: Error contains the reason a check could not run
+                        (Result=Error only).
+                      type: string
+                    findings:
+                      description: Findings provides rich, machine-readable per-finding
+                        details.
+                      items:
                         description: |-
-                          Result is the top-level health verdict.
-                          Passed: cluster is healthy for this dimension.
-                          Warning: non-blocking condition the consumer should review.
-                          Failed: health issue that may block upgrade.
-                          Error: check could not determine health (infrastructure failure).
-                          Skipped: check was excluded by the Checks allowlist.
-                          TimedOut: check never started — overall run deadline exceeded.
-                        enum:
-                          - Passed
-                          - Warning
-                          - Failed
-                          - Error
-                          - Skipped
-                          - TimedOut
-                          - Unknown
-                        type: string
-                      owner:
-                        description: |-
-                          Owner identifies who must act when this check fails or errors.
-                          customer: the cluster owner must resolve this.
-                          service-team: Red Hat must investigate.
-                        enum:
-                          - customer
-                          - service-team
-                        type: string
-                      action:
-                        description: Action is the recommended next step when Result is Failed or Error.
-                        type: string
-                      timeoutSeconds:
-                        description: TimeoutSeconds is the timeout that was applied to this check.
-                        format: int32
-                        type: integer
-                      execution:
-                        description: Execution contains runtime information about how the check ran.
+                          StructuredFinding provides rich, structured information about a specific issue.
+                          UIs should prefer this over raw string messages.
                         properties:
-                          state:
-                            description: 'State is whether the check machinery ran: Completed, Error, Skipped, or TimedOut.'
+                          action:
+                            description: Action is the specific remediation step for
+                              THIS finding.
+                            type: string
+                          documentationURL:
+                            description: DocumentationURL provides a link to relevant
+                              docs or SOPs.
+                            type: string
+                          isBlocking:
+                            description: IsBlocking indicates this specific finding
+                              is a hard blocker for the upgrade.
+                            type: boolean
+                          message:
+                            description: Message is the human-readable description
+                              of this finding (required).
+                            type: string
+                          metadata:
+                            additionalProperties:
+                              type: string
+                            description: Metadata provides additional structured context
+                              as key-value pairs.
+                            type: object
+                          owner:
+                            description: |-
+                              Owner identifies who is responsible for resolving THIS finding.
+                              Overrides the check-level Owner when present.
                             enum:
-                              - Completed
-                              - Error
-                              - Skipped
-                              - TimedOut
+                            - customer
+                            - service-team
                             type: string
-                          startedAt:
-                            description: StartedAt is when this individual check began executing.
-                            format: date-time
+                          ownerLabel:
+                            description: OwnerLabel is the user-facing text for this
+                              finding's owner.
                             type: string
-                          completedAt:
-                            description: CompletedAt is when this individual check finished.
-                            format: date-time
-                            type: string
-                          summary:
-                            description: Summary is a concise human-readable explanation of what the check found.
-                            type: string
-                          findings:
-                            description: Findings contains detailed per-item observations (alert names, node names, risk details, etc).
+                          resources:
+                            description: Resources identifies the Kubernetes resources
+                              this finding relates to.
                             items:
-                              type: string
-                            type: array
-                          error:
-                            description: Error contains the reason a check could not run (State=Error only).
-                            type: string
-                        required:
-                          - state
-                        type: object
-                      structuredFindings:
-                        description: StructuredFindings provides rich, machine-readable finding details. When present, UIs should prefer this over parsing string findings.
-                        items:
-                          description: StructuredFinding provides rich, structured information about a specific issue.
-                          properties:
-                            message:
-                              description: Message is the human-readable description of this finding.
-                              type: string
-                            severity:
-                              description: Severity indicates the priority/impact of this finding.
-                              enum:
-                                - critical
-                                - high
-                                - medium
-                                - low
-                              type: string
-                            owner:
-                              description: Owner identifies who is responsible for resolving this finding.
-                              enum:
-                                - customer
-                                - service-team
-                              type: string
-                            ownerLabel:
-                              description: OwnerLabel is the user-facing text for this finding's owner.
-                              type: string
-                            action:
-                              description: Action is the specific remediation step for this finding.
-                              type: string
-                            resource:
-                              description: Resource identifies the specific Kubernetes resource this finding relates to.
+                              description: ResourceReference identifies a specific
+                                Kubernetes resource related to a finding.
                               properties:
-                                kind:
-                                  description: Kind is the Kubernetes resource kind.
+                                apiVersion:
+                                  description: APIVersion is the resource API version
+                                    (e.g., "policy/v1").
                                   type: string
-                                namespace:
-                                  description: Namespace is the resource namespace.
+                                kind:
+                                  description: Kind is the Kubernetes resource kind
+                                    (e.g., "PodDisruptionBudget").
                                   type: string
                                 name:
                                   description: Name is the resource name.
                                   type: string
-                                apiVersion:
-                                  description: APIVersion is the resource API version.
+                                namespace:
+                                  description: Namespace is the resource namespace
+                                    (empty for cluster-scoped resources).
                                   type: string
                               required:
-                                - kind
-                                - name
+                              - kind
+                              - name
                               type: object
-                            documentationURL:
-                              description: DocumentationURL provides a link to relevant docs or SOPs.
-                              type: string
-                            metadata:
-                              additionalProperties:
-                                type: string
-                              description: Metadata provides additional structured context as key-value pairs.
-                              type: object
-                          required:
-                            - message
-                          type: object
-                        type: array
-                    required:
-                      - execution
-                      - name
-                      - result
-                      - timeoutSeconds
-                    type: object
-                  type: array
-              type: object
-          type: object
-      served: true
-      storage: true
-      subresources:
-        status: {}
+                            type: array
+                          severity:
+                            description: Severity indicates the priority/impact of
+                              this specific finding.
+                            enum:
+                            - critical
+                            - high
+                            - medium
+                            - low
+                            type: string
+                        required:
+                        - message
+                        type: object
+                      type: array
+                    isBlocking:
+                      description: |-
+                        IsBlocking is true when this check is a hard upgrade blocker (check.IsBlocking() && result==Failed).
+                        Informational/advisory checks that fail set this to false.
+                      type: boolean
+                    maxSeverity:
+                      description: MaxSeverity is the highest severity among this
+                        check's findings, computed by the framework.
+                      enum:
+                      - critical
+                      - high
+                      - medium
+                      - low
+                      type: string
+                    name:
+                      description: Name identifies the check (e.g. "CriticalAlerts",
+                        "ClusterOperators").
+                      type: string
+                    owner:
+                      description: Owner identifies who is responsible for resolving
+                        this check when it fails or errors.
+                      enum:
+                      - customer
+                      - service-team
+                      type: string
+                    ownerLabel:
+                      description: |-
+                        OwnerLabel is the user-facing display text for who is responsible (e.g., "Admin action required").
+                        If present, UIs should display this instead of translating the Owner field.
+                      type: string
+                    result:
+                      description: 'Result is the health verdict: Passed, Warning,
+                        Failed, Error, Skipped, or TimedOut.'
+                      enum:
+                      - Passed
+                      - Warning
+                      - Failed
+                      - Error
+                      - Skipped
+                      - TimedOut
+                      - Unknown
+                      type: string
+                    startedAt:
+                      description: StartedAt is when this individual check began executing.
+                      format: date-time
+                      type: string
+                    summary:
+                      description: Summary is a concise human-readable explanation
+                        of what the check found.
+                      type: string
+                    timeoutSeconds:
+                      description: TimeoutSeconds is the timeout that was applied
+                        to this check.
+                      format: int32
+                      type: integer
+                  required:
+                  - isBlocking
+                  - name
+                  - result
+                  - timeoutSeconds
+                  type: object
+                type: array
+              checksErrored:
+                type: integer
+              checksFailed:
+                type: integer
+              checksPassed:
+                type: integer
+              checksSkipped:
+                type: integer
+              checksWarned:
+                type: integer
+              clusterInfraName:
+                description: |-
+                  ClusterInfraName is the cluster's infrastructure name (Infrastructure.status.infrastructureName).
+                  Populated at run time so results are unambiguously tied to the cluster that produced them.
+                type: string
+              completedAt:
+                format: date-time
+                type: string
+              conditions:
+                description: Conditions exposes the run state as standard Kubernetes
+                  conditions.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              overallResult:
+                description: OverallResult is the top-level verdict once all checks
+                  are complete.
+                enum:
+                - Passed
+                - Warning
+                - Failed
+                - Error
+                - Skipped
+                - TimedOut
+                - Unknown
+                type: string
+              startedAt:
+                format: date-time
+                type: string
+              targetMatchesCurrent:
+                description: |-
+                  TargetMatchesCurrent is true when the requested target version matches the cluster's
+                  currently running version. Set by the framework so UIs do not need to inspect check names.
+                type: boolean
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

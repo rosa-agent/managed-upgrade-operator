@@ -3,7 +3,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: v0.20.0
+    controller-gen.kubebuilder.io/version: v0.20.1
   name: upgradediagschecks.upgrade.managed.openshift.io
 spec:
   group: upgrade.managed.openshift.io
@@ -145,57 +145,131 @@ spec:
                 type: string
               checks:
                 items:
-                  description: DiagsCheckResult holds the result and execution details
-                    for a single diagnostics check.
+                  description: DiagsCheckResult holds the flat result for a single
+                    diagnostics check.
                   properties:
                     action:
                       description: Action is the recommended next step when Result
                         is Failed or Error.
                       type: string
+                    checkPhase:
+                      description: CheckPhase identifies which upgrade phase this
+                        check most directly validates.
+                      enum:
+                      - pre-checks
+                      - control-plane
+                      - operators
+                      - worker-upgrade
+                      type: string
+                    completedAt:
+                      description: CompletedAt is when this individual check finished
+                        executing.
+                      format: date-time
+                      type: string
                     description:
                       description: Description is a human-readable explanation of
                         what this check validates and why it matters.
                       type: string
-                    execution:
-                      description: Execution contains runtime information about how
-                        the check ran.
-                      properties:
-                        completedAt:
-                          description: CompletedAt is when this individual check finished
-                            executing.
-                          format: date-time
-                          type: string
-                        error:
-                          description: Error contains the reason a check could not
-                            run (State=Error only).
-                          type: string
-                        findings:
-                          description: Findings contains detailed per-item observations
-                            from the check.
-                          items:
+                    error:
+                      description: Error contains the reason a check could not run
+                        (Result=Error only).
+                      type: string
+                    findings:
+                      description: Findings provides rich, machine-readable per-finding
+                        details.
+                      items:
+                        description: |-
+                          StructuredFinding provides rich, structured information about a specific issue.
+                          UIs should prefer this over raw string messages.
+                        properties:
+                          action:
+                            description: Action is the specific remediation step for
+                              THIS finding.
                             type: string
-                          type: array
-                        startedAt:
-                          description: StartedAt is when this individual check began
-                            executing.
-                          format: date-time
-                          type: string
-                        state:
-                          description: 'State is whether the check machinery ran successfully:
-                            Completed, Error, or Skipped.'
-                          enum:
-                          - Completed
-                          - Error
-                          - Skipped
-                          - TimedOut
-                          type: string
-                        summary:
-                          description: Summary is a concise human-readable explanation
-                            of what the check found.
-                          type: string
-                      required:
-                      - state
-                      type: object
+                          documentationURL:
+                            description: DocumentationURL provides a link to relevant
+                              docs or SOPs.
+                            type: string
+                          isBlocking:
+                            description: IsBlocking indicates this specific finding
+                              is a hard blocker for the upgrade.
+                            type: boolean
+                          message:
+                            description: Message is the human-readable description
+                              of this finding (required).
+                            type: string
+                          metadata:
+                            additionalProperties:
+                              type: string
+                            description: Metadata provides additional structured context
+                              as key-value pairs.
+                            type: object
+                          owner:
+                            description: |-
+                              Owner identifies who is responsible for resolving THIS finding.
+                              Overrides the check-level Owner when present.
+                            enum:
+                            - customer
+                            - service-team
+                            type: string
+                          ownerLabel:
+                            description: OwnerLabel is the user-facing text for this
+                              finding's owner.
+                            type: string
+                          resources:
+                            description: Resources identifies the Kubernetes resources
+                              this finding relates to.
+                            items:
+                              description: ResourceReference identifies a specific
+                                Kubernetes resource related to a finding.
+                              properties:
+                                apiVersion:
+                                  description: APIVersion is the resource API version
+                                    (e.g., "policy/v1").
+                                  type: string
+                                kind:
+                                  description: Kind is the Kubernetes resource kind
+                                    (e.g., "PodDisruptionBudget").
+                                  type: string
+                                name:
+                                  description: Name is the resource name.
+                                  type: string
+                                namespace:
+                                  description: Namespace is the resource namespace
+                                    (empty for cluster-scoped resources).
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
+                            type: array
+                          severity:
+                            description: Severity indicates the priority/impact of
+                              this specific finding.
+                            enum:
+                            - critical
+                            - high
+                            - medium
+                            - low
+                            type: string
+                        required:
+                        - message
+                        type: object
+                      type: array
+                    isBlocking:
+                      description: |-
+                        IsBlocking is true when this check is a hard upgrade blocker (check.IsBlocking() && result==Failed).
+                        Informational/advisory checks that fail set this to false.
+                      type: boolean
+                    maxSeverity:
+                      description: MaxSeverity is the highest severity among this
+                        check's findings, computed by the framework.
+                      enum:
+                      - critical
+                      - high
+                      - medium
+                      - low
+                      type: string
                     name:
                       description: Name identifies the check (e.g. "CriticalAlerts",
                         "ClusterOperators").
@@ -213,8 +287,8 @@ spec:
                         If present, UIs should display this instead of translating the Owner field.
                       type: string
                     result:
-                      description: 'Result is the health verdict: Passed, Failed,
-                        Error, Skipped, or Unknown.'
+                      description: 'Result is the health verdict: Passed, Warning,
+                        Failed, Error, Skipped, or TimedOut.'
                       enum:
                       - Passed
                       - Warning
@@ -224,13 +298,21 @@ spec:
                       - TimedOut
                       - Unknown
                       type: string
+                    startedAt:
+                      description: StartedAt is when this individual check began executing.
+                      format: date-time
+                      type: string
+                    summary:
+                      description: Summary is a concise human-readable explanation
+                        of what the check found.
+                      type: string
                     timeoutSeconds:
                       description: TimeoutSeconds is the timeout that was applied
                         to this check.
                       format: int32
                       type: integer
                   required:
-                  - execution
+                  - isBlocking
                   - name
                   - result
                   - timeoutSeconds
@@ -241,6 +323,8 @@ spec:
               checksFailed:
                 type: integer
               checksPassed:
+                type: integer
+              checksSkipped:
                 type: integer
               checksWarned:
                 type: integer
@@ -328,6 +412,11 @@ spec:
               startedAt:
                 format: date-time
                 type: string
+              targetMatchesCurrent:
+                description: |-
+                  TargetMatchesCurrent is true when the requested target version matches the cluster's
+                  currently running version. Set by the framework so UIs do not need to inspect check names.
+                type: boolean
             type: object
         type: object
     served: true
