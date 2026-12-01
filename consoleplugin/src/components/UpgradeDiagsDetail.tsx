@@ -30,6 +30,36 @@ const SEVERITY: Record<CheckResult, number> = {
   Failed: 0, Error: 1, Warning: 2, Unknown: 3, Passed: 4, Skipped: 5, TimedOut: 6,
 };
 
+const PHASE_ORDER: Record<string, number> = {
+  'pre-checks': 0, 'control-plane': 1, 'operators': 2, 'worker-upgrade': 3,
+};
+
+type SortKey = 'phase' | 'result' | 'name' | 'started';
+
+function sortChecks(checks: DiagsCheckResult[], key: SortKey, dir: 'asc' | 'desc'): DiagsCheckResult[] {
+  const d = dir === 'asc' ? 1 : -1;
+  return [...checks].sort((a, b) => {
+    let cmp = 0;
+    switch (key) {
+      case 'phase':
+        cmp = (PHASE_ORDER[a.checkPhase ?? ''] ?? 99) - (PHASE_ORDER[b.checkPhase ?? ''] ?? 99);
+        if (cmp === 0) cmp = (SEVERITY[a.result] ?? 3) - (SEVERITY[b.result] ?? 3);
+        break;
+      case 'result':
+        cmp = (SEVERITY[a.result] ?? 3) - (SEVERITY[b.result] ?? 3);
+        if (cmp === 0) cmp = (PHASE_ORDER[a.checkPhase ?? ''] ?? 99) - (PHASE_ORDER[b.checkPhase ?? ''] ?? 99);
+        break;
+      case 'name':
+        cmp = a.name.localeCompare(b.name);
+        break;
+      case 'started':
+        cmp = (a.startedAt ?? '').localeCompare(b.startedAt ?? '');
+        break;
+    }
+    return cmp * d;
+  });
+}
+
 const humanize = (s: string) => s.replace(/([a-z])([A-Z])/g, '$1 $2');
 const fmt      = (ts?: string) => ts ? new Date(ts).toLocaleString() : '—';
 
@@ -269,13 +299,17 @@ const CheckRowDetail: React.FC<{ c: DiagsCheckResult }> = ({ c }) => {
 
 export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
   const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
+  const [sortKey, setSortKey]   = React.useState<SortKey>('phase');
+  const [sortDir, setSortDir]   = React.useState<'asc' | 'desc'>('asc');
   const toggle = (name: string) => setExpanded(prev => ({ ...prev, [name]: !prev[name] }));
+  const handleSort = (key: SortKey) => {
+    if (key === sortKey) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    else { setSortKey(key); setSortDir('asc'); }
+  };
 
   const description = pfc.metadata?.annotations?.[UPGRADEDIAGS_DESCRIPTION_ANNOTATION];
   const s           = pfc.status;
-  const sorted      = [...(s?.checks ?? [])].sort(
-    (a, b) => (SEVERITY[a.result] ?? 3) - (SEVERITY[b.result] ?? 3)
-  );
+  const sorted      = sortChecks(s?.checks ?? [], sortKey, sortDir);
 
   const platformLabel = pfc.spec.type === 'OSD'
     ? 'OpenShift Dedicated'
@@ -399,10 +433,24 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
             <thead>
               <tr style={{ background: T.bgSecondary }}>
                 <th style={{ ...thStyle, width: 28, padding: '8px 6px' }} />
-                <th style={thStyle}>Check</th>
-                <th style={{ ...thStyle, width: 110 }}>Result</th>
-                <th style={{ ...thStyle, width: 100 }}>Phase</th>
-                <th style={{ ...thStyle, width: 170 }}>Started</th>
+                {(['name', 'result', 'phase', 'started'] as SortKey[]).map((col) => {
+                  const active = sortKey === col;
+                  const label = col === 'name' ? 'Check' : col === 'started' ? 'Started' : col.charAt(0).toUpperCase() + col.slice(1);
+                  const width = col === 'result' ? 110 : col === 'phase' ? 100 : col === 'started' ? 170 : undefined;
+                  return (
+                    <th
+                      key={col}
+                      style={{ ...thStyle, width, cursor: 'pointer', userSelect: 'none' as const,
+                        color: active ? 'var(--pf-t--global--color--text--default)' : T.textSubtle }}
+                      onClick={() => handleSort(col)}
+                    >
+                      {label}
+                      <span style={{ marginLeft: 4, fontSize: 9, opacity: active ? 1 : 0.35 }}>
+                        {active ? (sortDir === 'asc' ? '▲' : '▼') : '⇅'}
+                      </span>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
