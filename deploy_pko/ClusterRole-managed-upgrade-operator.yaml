@@ -132,3 +132,11 @@ rules:
   verbs:
   - get
   - update
+- apiGroups:
+  - operator.openshift.io
+  resources:
+  - consoles
+  verbs:
+  - get
+  - list
+  - patch
