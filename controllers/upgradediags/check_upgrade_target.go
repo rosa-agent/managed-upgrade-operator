@@ -253,12 +253,29 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 		}
 	}
 
-	// Warning: Cincinnati confirms but CVO cache stale
+	// CVO cache miss but Cincinnati confirms: distinguish channel switch from genuine staleness.
 	if !cvoAvail && cvoCond == nil && (cinAvail || cinCond != nil) {
+		if currentChannel != deps.DesiredChannel {
+			// Expected: the CVO cache reflects available updates for the CURRENT channel only.
+			// When switching channels, the target version won't appear in the cache until after
+			// the channel is applied during the upgrade. Cincinnati is authoritative here.
+			channelNote := fmt.Sprintf(
+				"The CVO update cache is populated from the cluster's current channel (%s). "+
+					"Versions exclusive to the target channel (%s) will not appear in the local cache "+
+					"until the channel switch is applied — this is expected behaviour, not a staleness issue. "+
+					"Cincinnati confirms the version is available on the target channel.",
+				currentChannel, deps.DesiredChannel)
+			return CheckOutput{
+				Result:   upgradev1alpha1.CheckPassed,
+				Summary:  fmt.Sprintf("Version %s is available on target channel %s; absent from CVO cache because the cluster is currently on %s — expected for a channel switch", deps.DesiredVersion, deps.DesiredChannel, currentChannel),
+				Findings: Infos(append(findings, channelNote, ocmGraphAdvisory)),
+			}
+		}
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultWarning,
-			Summary:  fmt.Sprintf("Version %s confirmed by Cincinnati but not yet reflected in CVO cache — cache may be stale", deps.DesiredVersion),
+			Summary:  fmt.Sprintf("Version %s confirmed by live Cincinnati on channel %s but not yet reflected in CVO cache — cache may be stale", deps.DesiredVersion, deps.DesiredChannel),
 			Findings: Infos(append(findings, ocmGraphAdvisory)),
+			Action:   "The CVO cache typically refreshes within minutes. If this persists, verify network connectivity to the Cincinnati update service.",
 		}
 	}
 
