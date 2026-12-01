@@ -1015,8 +1015,8 @@ const PreCheckFindingsCallout: React.FC<{ findings: DiagsCheckResult[]; checkCon
               <span style={{ color: T.textSubtle }}>
                 {c.name.replace(/([a-z])([A-Z])/g, '$1 $2')}
               </span>
-              {c.execution?.summary && (
-                <span style={{ color: T.textMuted, fontSize: 11 }}>— {c.execution.summary}</span>
+              {c.summary && (
+                <span style={{ color: T.textMuted, fontSize: 11 }}>— {c.summary}</span>
               )}
             </div>
           );
@@ -1037,10 +1037,10 @@ const UpgradePhaseStepper: React.FC<{
   const isFailed = snapshot.phase === 'failed';
 
   // Returns preflight issues that map to a specific stepper station.
-  // The backend populates c.upgradePhase from each check's UpgradePhase() method,
+  // The backend populates c.checkPhase from each check's CheckPhase() method,
   // so new checks are automatically correlated without any frontend changes.
   const findingsForStation = (stationId: string) =>
-    preflightIssues.filter(c => c.upgradePhase === stationId);
+    preflightIssues.filter(c => c.checkPhase === stationId);
 
   // Determine the "effective current phase" for getStepStatus when phase=failed.
   // We approximate: use the last phase that would have been active before failure.
