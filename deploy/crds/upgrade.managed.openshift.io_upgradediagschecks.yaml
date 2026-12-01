@@ -85,10 +85,27 @@ spec:
                 description: Specify if scaling up an extra node for capacity reservation
                   before upgrade starts is needed
                 type: boolean
+              checkTimeouts:
+                additionalProperties:
+                  format: int32
+                  type: integer
+                description: |-
+                  CheckTimeouts overrides the timeout for specific named checks (seconds).
+                  Keys are check names; values are timeout seconds > 0. Takes precedence over
+                  defaultCheckTimeoutSeconds and each check's own declared default timeout.
+                type: object
               checks:
                 description: |-
                   Checks is an optional allowlist of check names to run. When empty, all checks run.
                   Checks not in this list are recorded with Result=Skipped.
+                items:
+                  type: string
+                type: array
+              checksToSkip:
+                description: |-
+                  ChecksToSkip is an optional denylist of check names to skip. Skipped checks are
+                  recorded with Result=Skipped. Takes precedence over checks: a check in both lists
+                  is skipped.
                 items:
                   type: string
                 type: array

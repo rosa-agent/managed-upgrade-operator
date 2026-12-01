@@ -337,16 +337,23 @@ var _ = Describe("PreflightController", func() {
 	})
 
 	Describe("checkAllowed", func() {
-		It("allows all checks when the allowlist is empty", func() {
-			Expect(checkAllowed("CriticalAlertsExtended", nil)).To(BeTrue())
-			Expect(checkAllowed("ClusterOperatorsExtended", []string{})).To(BeTrue())
+		It("allows all checks when allowlist and skiplist are empty", func() {
+			Expect(checkAllowed("CriticalAlertsExtended", nil, nil)).To(BeTrue())
+			Expect(checkAllowed("ClusterOperatorsExtended", []string{}, []string{})).To(BeTrue())
 		})
 
 		It("allows only listed checks when allowlist is non-empty", func() {
 			list := []string{"CriticalAlertsExtended", "ClusterOperatorsExtended"}
-			Expect(checkAllowed("CriticalAlertsExtended", list)).To(BeTrue())
-			Expect(checkAllowed("ClusterOperatorsExtended", list)).To(BeTrue())
-			Expect(checkAllowed("PodDisruptionBudgetsMasterInfraExtended", list)).To(BeFalse())
+			Expect(checkAllowed("CriticalAlertsExtended", list, nil)).To(BeTrue())
+			Expect(checkAllowed("ClusterOperatorsExtended", list, nil)).To(BeTrue())
+			Expect(checkAllowed("PodDisruptionBudgetsMasterInfraExtended", list, nil)).To(BeFalse())
+		})
+
+		It("skiplist takes precedence over allowlist", func() {
+			Expect(checkAllowed("CriticalAlertsExtended", nil, []string{"CriticalAlertsExtended"})).To(BeFalse())
+			list := []string{"CriticalAlertsExtended", "ClusterOperatorsExtended"}
+			Expect(checkAllowed("CriticalAlertsExtended", list, []string{"CriticalAlertsExtended"})).To(BeFalse())
+			Expect(checkAllowed("ClusterOperatorsExtended", list, []string{"CriticalAlertsExtended"})).To(BeTrue())
 		})
 	})
 

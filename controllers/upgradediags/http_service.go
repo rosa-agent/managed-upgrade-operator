@@ -41,13 +41,20 @@ const (
 
 // CheckRequest is the body of POST /api/v1/upgrade-diags.
 type CheckRequest struct {
-	TargetVersion       string   `json:"targetVersion"`
-	TargetChannel       string   `json:"targetChannel"`
-	Platform            string   `json:"platform"`
-	DefaultCheckTimeoutSeconds int32    `json:"defaultCheckTimeoutSeconds,omitempty"`
-	OverallTimeoutSeconds      int32    `json:"overallTimeoutSeconds,omitempty"`
-	ChecksToRun                []string `json:"checksToRun,omitempty"`
-	Description         string   `json:"description,omitempty"`
+	TargetVersion              string            `json:"targetVersion"`
+	TargetChannel              string            `json:"targetChannel"`
+	Platform                   string            `json:"platform"`
+	DefaultCheckTimeoutSeconds int32             `json:"defaultCheckTimeoutSeconds,omitempty"`
+	OverallTimeoutSeconds      int32             `json:"overallTimeoutSeconds,omitempty"`
+	// ChecksToRun is an allowlist of check names to run. When empty, all checks run.
+	ChecksToRun                []string          `json:"checksToRun,omitempty"`
+	// ChecksToSkip is a denylist of check names to skip. Takes precedence over checksToRun.
+	ChecksToSkip               []string          `json:"checksToSkip,omitempty"`
+	// CheckTimeouts overrides the timeout for specific named checks (seconds).
+	// Keys are check names; values are timeout seconds. Takes precedence over defaultCheckTimeoutSeconds
+	// and each check's own declared default timeout.
+	CheckTimeouts              map[string]int32  `json:"checkTimeouts,omitempty"`
+	Description                string            `json:"description,omitempty"`
 	// NamePrefix sets a custom prefix for the generated UpgradeDiagsCheck CR name.
 	// Must be a valid DNS label segment (lowercase alphanumeric and hyphens, no leading/trailing hyphens).
 	// Defaults to "upgradediags" if empty or invalid.
@@ -543,6 +550,8 @@ func (s *UpgradeDiagsHTTPServer) buildInternalCR(requestID string, req CheckRequ
 			DefaultCheckTimeoutSeconds: req.DefaultCheckTimeoutSeconds,
 			OverallTimeoutSeconds:      req.OverallTimeoutSeconds,
 			Checks:                     req.ChecksToRun,
+			ChecksToSkip:               req.ChecksToSkip,
+			CheckTimeouts:              req.CheckTimeouts,
 		},
 	}
 }
@@ -637,11 +646,19 @@ func validateCheckRequest(req CheckRequest) error {
 	if req.OverallTimeoutSeconds < 0 {
 		return fmt.Errorf("overallTimeoutSeconds must be >= 0, got %d", req.OverallTimeoutSeconds)
 	}
-	if len(req.ChecksToRun) > 0 {
-		valid := make(map[string]struct{}, len(registeredChecks))
+	valid := make(map[string]struct{}, len(registeredChecks))
+	for _, c := range registeredChecks {
+		valid[c.Name()] = struct{}{}
+	}
+	knownNames := func() []string {
+		names := make([]string, 0, len(registeredChecks))
 		for _, c := range registeredChecks {
-			valid[c.Name()] = struct{}{}
+			names = append(names, c.Name())
 		}
+		return names
+	}
+
+	if len(req.ChecksToRun) > 0 {
 		var unknown []string
 		for _, name := range req.ChecksToRun {
 			if _, ok := valid[name]; !ok {
@@ -649,13 +666,31 @@ func validateCheckRequest(req CheckRequest) error {
 			}
 		}
 		if len(unknown) > 0 {
-			known := make([]string, 0, len(registeredChecks))
-			for _, c := range registeredChecks {
-				known = append(known, c.Name())
-			}
-			return fmt.Errorf("unknown check name(s) in checksToRun: %v — valid names: %v", unknown, known)
+			return fmt.Errorf("unknown check name(s) in checksToRun: %v — valid names: %v", unknown, knownNames())
 		}
 	}
+
+	if len(req.ChecksToSkip) > 0 {
+		var unknown []string
+		for _, name := range req.ChecksToSkip {
+			if _, ok := valid[name]; !ok {
+				unknown = append(unknown, name)
+			}
+		}
+		if len(unknown) > 0 {
+			return fmt.Errorf("unknown check name(s) in checksToSkip: %v — valid names: %v", unknown, knownNames())
+		}
+	}
+
+	for name, secs := range req.CheckTimeouts {
+		if _, ok := valid[name]; !ok {
+			return fmt.Errorf("unknown check name %q in checkTimeouts — valid names: %v", name, knownNames())
+		}
+		if secs <= 0 {
+			return fmt.Errorf("checkTimeouts[%q] must be > 0, got %d", name, secs)
+		}
+	}
+
 	return nil
 }
 

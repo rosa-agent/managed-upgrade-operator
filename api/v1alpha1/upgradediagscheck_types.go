@@ -27,6 +27,19 @@ type UpgradeDiagsCheckSpec struct {
 	// Checks not in this list are recorded with Result=Skipped.
 	// +kubebuilder:validation:Optional
 	Checks []string `json:"checks,omitempty"`
+
+	// ChecksToSkip is an optional denylist of check names to skip. Skipped checks are
+	// recorded with Result=Skipped. Takes precedence over Checks: a check listed in
+	// both Checks and ChecksToSkip is skipped.
+	// +kubebuilder:validation:Optional
+	ChecksToSkip []string `json:"checksToSkip,omitempty"`
+
+	// CheckTimeouts overrides the timeout for specific named checks.
+	// Keys are check names (e.g. "PodDisruptionBudgets"); values are timeout seconds.
+	// A per-check override takes priority over DefaultCheckTimeoutSeconds and the
+	// check's own declared default timeout.
+	// +kubebuilder:validation:Optional
+	CheckTimeouts map[string]int32 `json:"checkTimeouts,omitempty"`
 }
 
 // CheckPhase identifies which upgrade lifecycle phase a check most directly validates.

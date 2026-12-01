@@ -233,7 +233,8 @@ func (r *ReconcileUpgradeDiagsCheck) runChecks(
 		DesiredVersion:       instance.Spec.Desired.Version,
 		DesiredChannel:       instance.Spec.Desired.Channel,
 	}
-	enabled := instance.Spec.Checks
+	allowlist := instance.Spec.Checks
+	skiplist  := instance.Spec.ChecksToSkip
 
 	runCtx := ctx
 	if instance.Spec.OverallTimeoutSeconds > 0 {
@@ -249,7 +250,7 @@ func (r *ReconcileUpgradeDiagsCheck) runChecks(
 			results = append(results, timedOutResult(check, timeout))
 			continue
 		}
-		if !checkAllowed(check.Name(), enabled) {
+		if !checkAllowed(check.Name(), allowlist, skiplist) {
 			results = append(results, skippedResult(check, timeout))
 			continue
 		}
@@ -271,7 +272,12 @@ func isTargetCurrentVersion(checks []upgradev1alpha1.DiagsCheckResult) bool {
 	return false
 }
 
-func checkAllowed(name string, allowlist []string) bool {
+func checkAllowed(name string, allowlist, skiplist []string) bool {
+	for _, s := range skiplist {
+		if s == name {
+			return false
+		}
+	}
 	if len(allowlist) == 0 {
 		return true
 	}

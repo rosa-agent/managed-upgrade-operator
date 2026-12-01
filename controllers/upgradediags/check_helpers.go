@@ -67,14 +67,26 @@ func maxSeverity(findings []upgradev1alpha1.StructuredFinding) upgradev1alpha1.F
 }
 
 // resolveCheckTimeout returns the timeout to apply to a single check.
-// Priority: check.DefaultTimeout() > spec.DefaultCheckTimeoutSeconds > 30s constant.
+// Priority (highest to lowest):
+//  1. spec.CheckTimeouts[name]  — explicit per-check override; always enforced when present
+//  2. check.DefaultTimeout()    — the check's own declared default (may be 0 = "inherit")
+//  3. spec.DefaultCheckTimeoutSeconds — global fallback for checks with no declared default
+//  4. defaultCheckTimeout constant  — ultimate safety net; every check runs with a finite timeout
 func resolveCheckTimeout(check DiagnosticsCheck, spec upgradev1alpha1.UpgradeDiagsCheckSpec) time.Duration {
+	// User-provided per-check override always wins — validated > 0 at request time.
+	if secs, ok := spec.CheckTimeouts[check.Name()]; ok && secs > 0 {
+		return time.Duration(secs) * time.Second
+	}
+	// Check's own declared default, if non-zero.
 	if d := check.DefaultTimeout(); d > 0 {
 		return d
 	}
+	// Global spec default inherits for checks that declare DefaultTimeout() == 0.
 	if spec.DefaultCheckTimeoutSeconds > 0 {
 		return time.Duration(spec.DefaultCheckTimeoutSeconds) * time.Second
 	}
+	// Ultimate fallback: the kubebuilder default=30 ensures this is rarely reached,
+	// but it guarantees every check always has a finite deadline.
 	return defaultCheckTimeout
 }
 
