@@ -180,9 +180,9 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
     setCatalogError(null);
     consoleFetch(`${UPGRADEDIAGS_API}/checks`)
       .then(r => r.json())
-      .then((entries: CatalogEntry[]) => {
-        setCatalog(entries);
-        setSelectedChecks(entries.map(e => e.name));
+      .then((data: { checks: CatalogEntry[] }) => {
+        setCatalog(data.checks);
+        setSelectedChecks(data.checks.map(e => e.name));
       })
       .catch(e => setCatalogError(e instanceof Error ? e.message : 'Failed to load check catalog'))
       .finally(() => setFetchingCatalog(false));
