@@ -66,6 +66,14 @@ export interface UpgradeDiagsCheck extends K8sResourceCommon {
   status?: UpgradeDiagsCheckStatus;
 }
 
+export interface CatalogEntry {
+  name: string;
+  description: string;
+  owner: CheckOwner;
+  checkPhase: CheckPhase;
+  timeoutSeconds: number;
+}
+
 export interface UpgradeHistoryEntry {
   version: string;
   fromVersion?: string;
