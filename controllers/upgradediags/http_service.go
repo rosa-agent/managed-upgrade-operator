@@ -162,6 +162,7 @@ type CatalogEntry struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Owner       string `json:"owner"`
+	CheckPhase  string `json:"checkPhase,omitempty"`
 	TimeoutSecs int    `json:"timeoutSeconds,omitempty"`
 }
 
@@ -222,6 +223,7 @@ func (s *UpgradeDiagsHTTPServer) handleCatalog(w http.ResponseWriter, r *http.Re
 			Name:        c.Name(),
 			Description: c.Description(),
 			Owner:       string(c.DefaultOwner()),
+			CheckPhase:  string(c.CheckPhase()),
 		}
 		if t := c.DefaultTimeout(); t > 0 {
 			entry.TimeoutSecs = int(t.Seconds())

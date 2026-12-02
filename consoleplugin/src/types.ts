@@ -70,7 +70,7 @@ export interface CatalogEntry {
   name: string;
   description: string;
   owner: CheckOwner;
-  checkPhase?: CheckPhase;
+  checkPhase: CheckPhase;
   timeoutSeconds?: number;
 }
 
