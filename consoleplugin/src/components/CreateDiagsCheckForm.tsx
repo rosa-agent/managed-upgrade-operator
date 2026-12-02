@@ -319,6 +319,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
       background: T.bgSecondary,
       boxShadow: T.shadow,
     }}>
+      <style>{`.diags-timeout-input::placeholder { color: var(--pf-t--global--color--text--subtle); font-style: italic; }`}</style>
       {/* ── Header ── */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
         <div>
@@ -576,6 +577,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                         onChange={(_e, v) => setCheckTimeouts(prev => ({ ...prev, [entry.name]: v }))}
                         placeholder={entry.timeoutSeconds != null ? String(entry.timeoutSeconds) : (defaultCheckTimeout || '30')}
                         aria-label={`Timeout for ${entry.name}`}
+                        className="diags-timeout-input"
                         style={{ width: 60, textAlign: 'right' }}
                       />
                       <span style={{ fontSize: 11, color: T.textMuted }}>s</span>
