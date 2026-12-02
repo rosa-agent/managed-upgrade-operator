@@ -68,6 +68,7 @@ func (c *ocmLimitedSupportCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
 func (c *ocmLimitedSupportCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *ocmLimitedSupportCheck) Labels() map[string]string              { return map[string]string{"category": "upgrade-specific"} }
 func (c *ocmLimitedSupportCheck) IsBlocking() bool                        { return true }
 
 func (c *ocmLimitedSupportCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -167,6 +168,7 @@ func (c *ocmUpgradePolicyCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
 func (c *ocmUpgradePolicyCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *ocmUpgradePolicyCheck) Labels() map[string]string              { return map[string]string{"category": "upgrade-specific"} }
 func (c *ocmUpgradePolicyCheck) IsBlocking() bool                        { return true }
 
 func (c *ocmUpgradePolicyCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

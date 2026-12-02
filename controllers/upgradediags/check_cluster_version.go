@@ -24,6 +24,7 @@ func (c *clusterVersionCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
 func (c *clusterVersionCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *clusterVersionCheck) Labels() map[string]string { return map[string]string{"category": "upgrade-specific"} }
 func (c *clusterVersionCheck) IsBlocking() bool                       { return true }
 
 func (c *clusterVersionCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -57,6 +58,7 @@ func (c *upgradeInFlightCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
 func (c *upgradeInFlightCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeInFlightCheck) Labels() map[string]string { return map[string]string{"category": "upgrade-specific"} }
 func (c *upgradeInFlightCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeInFlightCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

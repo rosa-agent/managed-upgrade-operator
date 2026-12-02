@@ -26,6 +26,7 @@ func (c *clusterOperatorsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *clusterOperatorsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseOperators }
+func (c *clusterOperatorsCheck) Labels() map[string]string { return map[string]string{"category": "general-health"} }
 func (c *clusterOperatorsCheck) IsBlocking() bool                    { return true }
 
 func (c *clusterOperatorsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -69,6 +70,7 @@ func (c *clusterOperatorsExtendedCheck) DefaultOwner() upgradev1alpha1.CheckOwne
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *clusterOperatorsExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseOperators }
+func (c *clusterOperatorsExtendedCheck) Labels() map[string]string { return map[string]string{"category": "general-health"} }
 func (c *clusterOperatorsExtendedCheck) IsBlocking() bool                    { return true }
 
 func (c *clusterOperatorsExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

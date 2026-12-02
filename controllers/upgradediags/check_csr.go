@@ -23,6 +23,7 @@ func (c *pendingCSRsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerServiceTeam
 }
 func (c *pendingCSRsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *pendingCSRsCheck) Labels() map[string]string             { return map[string]string{"category": "general-health"} }
 func (c *pendingCSRsCheck) IsBlocking() bool                      { return true }
 
 func (c *pendingCSRsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

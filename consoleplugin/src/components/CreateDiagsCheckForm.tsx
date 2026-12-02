@@ -3,7 +3,7 @@ import {
   Button, Checkbox, FormSelect, FormSelectOption,
   TextInput, Spinner,
 } from '@patternfly/react-core';
-import { TimesIcon, SyncIcon } from '@patternfly/react-icons';
+import { TimesIcon, SyncIcon, InfoCircleIcon } from '@patternfly/react-icons';
 import { consoleFetch, useK8sWatchResource, type K8sResourceCommon } from '@openshift-console/dynamic-plugin-sdk';
 import type { CatalogEntry, CheckPhase } from '../types';
 
@@ -321,20 +321,44 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
     }}>
       <style>{`.diags-timeout-input::placeholder { color: var(--pf-t--global--color--text--subtle); font-style: italic; }`}</style>
       {/* ── Header ── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
         <div>
           <div style={{ fontWeight: 700, fontSize: 18 }}>
-            {initialValues ? 'Re-run Diagnostics' : 'Run Diagnostics'}
+            {initialValues ? 'Re-run Upgrade Readiness Report' : 'Upgrade Readiness Report'}
           </div>
-          {currentVersion && (
-            <div style={{ marginTop: 4, fontSize: 13, color: T.textSubtle }}>
-              Current cluster version: <strong>{currentVersion}</strong>
-            </div>
-          )}
+          <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{
+              fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 10,
+              background: 'var(--pf-t--global--background--color--status--info--default)',
+              color: 'var(--pf-t--global--color--status--info--default)',
+            }}>
+              Read-only · no upgrade started
+            </span>
+            {currentVersion && (
+              <span style={{ fontSize: 13, color: T.textSubtle }}>
+                Current cluster version: <strong>{currentVersion}</strong>
+              </span>
+            )}
+          </div>
         </div>
         <Button variant="plain" aria-label="Close form" onClick={handleClose} style={{ color: T.textSubtle }}>
           <TimesIcon />
         </Button>
+      </div>
+
+      {/* ── B: Info callout ── */}
+      <div style={{
+        display: 'flex', alignItems: 'flex-start', gap: 10,
+        padding: '10px 14px', marginBottom: 16, borderRadius: T.radiusSm,
+        background: 'var(--pf-t--global--background--color--status--info--default)',
+        border: '1px solid var(--pf-t--global--color--status--info--default)',
+        fontSize: 13, color: 'var(--pf-t--global--color--status--info--default)',
+      }}>
+        <InfoCircleIcon style={{ marginTop: 2, flexShrink: 0 }} />
+        <span>
+          This report runs health checks against your cluster and produces a read-only results summary.
+          No upgrade is initiated. Checks marked <strong>upgrade-specific</strong> require a target version and channel to be meaningful.
+        </span>
       </div>
 
       {error && (
@@ -343,8 +367,12 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
         </div>
       )}
 
-      {/* ── Basic fields: 2-column grid ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px 24px' }}>
+      {/* ── C: Upgrade Target group ── */}
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: T.textMuted, marginBottom: 10, paddingBottom: 4, borderBottom: `1px solid ${T.border}` }}>
+          Upgrade Target
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px 24px' }}>
 
         {/* Version */}
         <div>
@@ -442,6 +470,16 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
           )}
         </div>
 
+        </div>{/* end Upgrade Target grid */}
+      </div>{/* end Upgrade Target group */}
+
+      {/* ── C: Report Settings group ── */}
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: T.textMuted, marginBottom: 10, paddingBottom: 4, borderBottom: `1px solid ${T.border}` }}>
+          Report Settings
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px 24px' }}>
+
         {/* Platform */}
         <div>
           {fieldLabel('Platform', true)}
@@ -472,7 +510,8 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
           <TextInput id="default-check-timeout" type="number" value={defaultCheckTimeout} onChange={(_e, v) => setDefaultCheckTimeout(v)} placeholder="30 (operator default)" />
           {helperText('Fallback per-check timeout; overrides the operator default of 30 s')}
         </div>
-      </div>
+        </div>{/* end Report Settings grid */}
+      </div>{/* end Report Settings group */}
 
       {/* ── Check list ── */}
       <div style={{ marginTop: 20, borderTop: `1px solid ${T.border}`, paddingTop: 16 }}>
@@ -586,6 +625,19 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                   {isCheckExpanded && (
                     <div style={{ padding: '0 8px 10px 64px', fontSize: 13, color: T.textSubtle, lineHeight: 1.6 }}>
                       {entry.description || <em style={{ color: T.textMuted }}>No description available.</em>}
+                      {entry.labels && Object.keys(entry.labels).length > 0 && (
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                          {Object.entries(entry.labels).map(([k, v]) => (
+                            <span key={k} style={{
+                              fontSize: 10, fontWeight: 600, padding: '1px 7px', borderRadius: 10,
+                              background: T.bgSecondary, color: T.textMuted,
+                              border: `1px solid ${T.border}`, letterSpacing: '0.03em',
+                            }}>
+                              {k}: {v}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -598,9 +650,9 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
       {/* ── Actions ── */}
       <div style={{ marginTop: 20, display: 'flex', gap: 12, alignItems: 'center' }}>
         <Button variant="primary" isLoading={submitting} isDisabled={!canSubmit} onClick={handleSubmit}>
-          {submitting ? 'Starting…' : catalog && selectedCount < totalChecks
-            ? `Run ${selectedCount} Check${selectedCount !== 1 ? 's' : ''}`
-            : 'Run Diagnostics'}
+          {submitting ? 'Generating…' : catalog && selectedCount < totalChecks
+            ? `Generate Report (${selectedCount} check${selectedCount !== 1 ? 's' : ''})`
+            : 'Generate Report'}
         </Button>
         <Button variant="link" onClick={handleClose} isDisabled={submitting}>Cancel</Button>
         {catalog && selectedCount < totalChecks && (

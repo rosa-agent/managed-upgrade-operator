@@ -159,11 +159,12 @@ func (s *UpgradeDiagsHTTPServer) Start(ctx context.Context) error {
 
 // CatalogEntry describes a single registered readiness check for the catalog endpoint.
 type CatalogEntry struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Owner       string `json:"owner"`
-	CheckPhase  string `json:"checkPhase,omitempty"`
-	TimeoutSecs int    `json:"timeoutSeconds,omitempty"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Owner       string   `json:"owner"`
+	CheckPhase  string   `json:"checkPhase,omitempty"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	TimeoutSecs int      `json:"timeoutSeconds,omitempty"`
 }
 
 // route dispatches based on method and path.
@@ -224,6 +225,7 @@ func (s *UpgradeDiagsHTTPServer) handleCatalog(w http.ResponseWriter, r *http.Re
 			Description: c.Description(),
 			Owner:       string(c.DefaultOwner()),
 			CheckPhase:  string(c.CheckPhase()),
+			Labels:      c.Labels(),
 		}
 		if t := c.DefaultTimeout(); t > 0 {
 			entry.TimeoutSecs = int(t.Seconds())

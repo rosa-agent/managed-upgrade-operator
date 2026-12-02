@@ -30,6 +30,7 @@ func (c *upgradeableConditionCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *upgradeableConditionCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeableConditionCheck) Labels() map[string]string              { return map[string]string{"category": "upgrade-specific"} }
 func (c *upgradeableConditionCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeableConditionCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -72,6 +73,7 @@ func (c *pullSecretCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *pullSecretCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *pullSecretCheck) Labels() map[string]string              { return map[string]string{"category": "general-health"} }
 func (c *pullSecretCheck) IsBlocking() bool                       { return true }
 
 func (c *pullSecretCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -100,6 +102,7 @@ func (c *adminAcksCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *adminAcksCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *adminAcksCheck) Labels() map[string]string              { return map[string]string{"category": "upgrade-specific"} }
 func (c *adminAcksCheck) IsBlocking() bool                       { return true }
 
 func (c *adminAcksCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

@@ -32,6 +32,7 @@ func (c *criticalAlertsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *criticalAlertsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *criticalAlertsCheck) Labels() map[string]string { return map[string]string{"category": "general-health"} }
 func (c *criticalAlertsCheck) IsBlocking() bool                        { return true }
 
 func (c *criticalAlertsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -75,6 +76,7 @@ func (c *criticalAlertsExtendedCheck) DefaultOwner() upgradev1alpha1.CheckOwner 
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *criticalAlertsExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *criticalAlertsExtendedCheck) Labels() map[string]string               { return map[string]string{"category": "general-health"} }
 func (c *criticalAlertsExtendedCheck) IsBlocking() bool                        { return true }
 
 func (c *criticalAlertsExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

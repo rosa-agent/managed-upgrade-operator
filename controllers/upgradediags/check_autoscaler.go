@@ -27,6 +27,7 @@ func (c *clusterAutoscalerConfigCheck) DefaultOwner() upgradev1alpha1.CheckOwner
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *clusterAutoscalerConfigCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *clusterAutoscalerConfigCheck) Labels() map[string]string { return map[string]string{"category": "upgrade-specific"} }
 func (c *clusterAutoscalerConfigCheck) IsBlocking() bool                      { return true }
 
 func (c *clusterAutoscalerConfigCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

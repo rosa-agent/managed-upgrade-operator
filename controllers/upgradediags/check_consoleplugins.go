@@ -29,6 +29,7 @@ func (c *consolePluginReferencesCheck) DefaultOwner() upgradev1alpha1.CheckOwner
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *consolePluginReferencesCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseOperators }
+func (c *consolePluginReferencesCheck) Labels() map[string]string { return map[string]string{"category": "general-health"} }
 func (c *consolePluginReferencesCheck) IsBlocking() bool                    { return true }
 
 func (c *consolePluginReferencesCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

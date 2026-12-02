@@ -72,6 +72,7 @@ export interface CatalogEntry {
   owner: CheckOwner;
   checkPhase: CheckPhase;
   timeoutSeconds?: number;
+  labels?: Record<string, string>;
 }
 
 export interface UpgradeHistoryEntry {

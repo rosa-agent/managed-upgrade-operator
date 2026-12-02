@@ -70,6 +70,11 @@ type DiagnosticsCheck interface {
 	// The framework injects this into every DiagsCheckResult so UIs can correlate
 	// findings with the phase where they manifest — without any hardcoded mapping.
 	CheckPhase() upgradev1alpha1.CheckPhase
+	// Labels returns key-value metadata that classifies this check for filtering
+	// and tooling — consistent with Kubernetes label conventions and usable with
+	// label selectors in the future plugin CRD. Well-known keys:
+	//   "category": "general-health" | "upgrade-specific"
+	Labels() map[string]string
 	// IsBlocking returns true if a Failed result from this check should be treated
 	// as a hard upgrade blocker. Return false for advisory/informational checks.
 	IsBlocking() bool

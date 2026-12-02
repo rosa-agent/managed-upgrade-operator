@@ -31,6 +31,7 @@ func (c *upgradeConfigConsistencyCheck) DefaultOwner() upgradev1alpha1.CheckOwne
 	return upgradev1alpha1.OwnerServiceTeam
 }
 func (c *upgradeConfigConsistencyCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeConfigConsistencyCheck) Labels() map[string]string              { return map[string]string{"category": "upgrade-specific"} }
 func (c *upgradeConfigConsistencyCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeConfigConsistencyCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

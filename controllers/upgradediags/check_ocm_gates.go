@@ -30,6 +30,7 @@ func (c *ocmVersionGateCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *ocmVersionGateCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
+func (c *ocmVersionGateCheck) Labels() map[string]string              { return map[string]string{"category": "upgrade-specific"} }
 func (c *ocmVersionGateCheck) IsBlocking() bool                        { return true }
 
 func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

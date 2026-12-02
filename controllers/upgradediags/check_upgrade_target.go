@@ -50,6 +50,7 @@ func (c *upgradeTargetCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *upgradeTargetCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeTargetCheck) Labels() map[string]string              { return map[string]string{"category": "upgrade-specific"} }
 func (c *upgradeTargetCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeTargetCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -133,6 +134,7 @@ func (c *upgradeTargetExtendedCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *upgradeTargetExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseControlPlane }
+func (c *upgradeTargetExtendedCheck) Labels() map[string]string              { return map[string]string{"category": "upgrade-specific"} }
 func (c *upgradeTargetExtendedCheck) IsBlocking() bool                       { return true }
 
 func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

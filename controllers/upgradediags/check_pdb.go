@@ -29,6 +29,7 @@ func (c *podDisruptionBudgetsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *podDisruptionBudgetsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *podDisruptionBudgetsCheck) Labels() map[string]string             { return map[string]string{"category": "upgrade-specific"} }
 func (c *podDisruptionBudgetsCheck) IsBlocking() bool                      { return true }
 
 func (c *podDisruptionBudgetsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -92,6 +93,7 @@ func (c *pdbMasterInfraExtendedCheck) DefaultOwner() upgradev1alpha1.CheckOwner 
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *pdbMasterInfraExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *pdbMasterInfraExtendedCheck) Labels() map[string]string             { return map[string]string{"category": "upgrade-specific"} }
 func (c *pdbMasterInfraExtendedCheck) IsBlocking() bool                      { return true }
 
 func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -331,6 +333,7 @@ func (c *pdbDrainSafetyCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *pdbDrainSafetyCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *pdbDrainSafetyCheck) Labels() map[string]string             { return map[string]string{"category": "upgrade-specific"} }
 func (c *pdbDrainSafetyCheck) IsBlocking() bool                      { return true }
 
 func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

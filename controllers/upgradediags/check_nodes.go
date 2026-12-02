@@ -28,6 +28,7 @@ func (c *manuallyCordonedNodesCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *manuallyCordonedNodesCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *manuallyCordonedNodesCheck) Labels() map[string]string             { return map[string]string{"category": "general-health"} }
 func (c *manuallyCordonedNodesCheck) IsBlocking() bool                      { return true }
 
 func (c *manuallyCordonedNodesCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -78,6 +79,7 @@ func (c *manuallyCordonedNodesExtendedCheck) DefaultOwner() upgradev1alpha1.Chec
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *manuallyCordonedNodesExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *manuallyCordonedNodesExtendedCheck) Labels() map[string]string             { return map[string]string{"category": "general-health"} }
 func (c *manuallyCordonedNodesExtendedCheck) IsBlocking() bool                      { return true }
 
 func (c *manuallyCordonedNodesExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -128,6 +130,7 @@ func (c *workerNodeReadinessCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *workerNodeReadinessCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *workerNodeReadinessCheck) Labels() map[string]string             { return map[string]string{"category": "general-health"} }
 func (c *workerNodeReadinessCheck) IsBlocking() bool                      { return true }
 
 func (c *workerNodeReadinessCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -191,6 +194,7 @@ func (c *nodeTaintsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *nodeTaintsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *nodeTaintsCheck) Labels() map[string]string             { return map[string]string{"category": "general-health"} }
 func (c *nodeTaintsCheck) IsBlocking() bool                      { return true }
 
 func (c *nodeTaintsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
@@ -241,6 +245,7 @@ func (c *nodeTaintsExtendedCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *nodeTaintsExtendedCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
+func (c *nodeTaintsExtendedCheck) Labels() map[string]string             { return map[string]string{"category": "general-health"} }
 func (c *nodeTaintsExtendedCheck) IsBlocking() bool                      { return true }
 
 func (c *nodeTaintsExtendedCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {

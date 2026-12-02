@@ -30,6 +30,7 @@ func (c *installedOperatorMaxVersionCheck) DefaultOwner() upgradev1alpha1.CheckO
 	return upgradev1alpha1.OwnerCustomer
 }
 func (c *installedOperatorMaxVersionCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseOperators }
+func (c *installedOperatorMaxVersionCheck) Labels() map[string]string            { return map[string]string{"category": "upgrade-specific"} }
 func (c *installedOperatorMaxVersionCheck) IsBlocking() bool                    { return true }
 
 func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
