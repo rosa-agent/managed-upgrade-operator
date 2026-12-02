@@ -111,10 +111,10 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
   const [catalog, setCatalog]               = React.useState<CatalogEntry[] | null>(null);
   const [catalogError, setCatalogError]     = React.useState<string | null>(null);
   const [fetchingCatalog, setFetchingCatalog] = React.useState(false);
-  const [selectedChecks, setSelectedChecks] = React.useState<Set<string>>(new Set());
+  const [selectedChecks, setSelectedChecks] = React.useState<string[]>([]);
   const [showCheckCatalog, setShowCheckCatalog] = React.useState(false);
-  const [expandedPhases, setExpandedPhases] = React.useState<Set<string>>(new Set());
-  const [expandedChecks, setExpandedChecks] = React.useState<Set<string>>(new Set());
+  const [expandedPhases, setExpandedPhases] = React.useState<string[]>([]);
+  const [expandedChecks, setExpandedChecks] = React.useState<string[]>([]);
 
   // ── Timing options ──
   const [showTimingOptions, setShowTimingOptions]   = React.useState(false);
@@ -182,7 +182,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
       .then(r => r.json())
       .then((entries: CatalogEntry[]) => {
         setCatalog(entries);
-        setSelectedChecks(new Set(entries.map(e => e.name)));
+        setSelectedChecks(entries.map(e => e.name));
       })
       .catch(e => setCatalogError(e instanceof Error ? e.message : 'Failed to load check catalog'))
       .finally(() => setFetchingCatalog(false));
@@ -221,40 +221,31 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
 
   // ── Check selection helpers ──
   const toggleCheck = (name: string, checked: boolean) => {
-    setSelectedChecks(prev => {
-      const next = new Set(prev);
-      checked ? next.add(name) : next.delete(name);
-      return next;
-    });
+    setSelectedChecks(prev => checked ? [...prev, name] : prev.filter(n => n !== name));
   };
 
   const togglePhase = (phase: string, checked: boolean) => {
     const names = (catalog ?? []).filter(e => e.checkPhase === phase).map(e => e.name);
     setSelectedChecks(prev => {
-      const next = new Set(prev);
-      names.forEach(n => checked ? next.add(n) : next.delete(n));
-      return next;
+      const without = prev.filter(n => !names.includes(n));
+      return checked ? [...without, ...names] : without;
     });
   };
 
   const toggleAll = (checked: boolean) => {
-    setSelectedChecks(checked ? new Set((catalog ?? []).map(e => e.name)) : new Set());
+    setSelectedChecks(checked ? (catalog ?? []).map(e => e.name) : []);
   };
 
   const togglePhaseExpand = (phase: string) => {
-    setExpandedPhases(prev => {
-      const next = new Set(prev);
-      next.has(phase) ? next.delete(phase) : next.add(phase);
-      return next;
-    });
+    setExpandedPhases(prev =>
+      prev.includes(phase) ? prev.filter(p => p !== phase) : [...prev, phase]
+    );
   };
 
   const toggleCheckExpand = (name: string) => {
-    setExpandedChecks(prev => {
-      const next = new Set(prev);
-      next.has(name) ? next.delete(name) : next.add(name);
-      return next;
-    });
+    setExpandedChecks(prev =>
+      prev.includes(name) ? prev.filter(n => n !== name) : [...prev, name]
+    );
   };
 
   // ── Form reset ──
@@ -272,9 +263,8 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
     setOverallTimeout('');
     setDefaultCheckTimeout('');
     setCheckTimeouts({});
-    setExpandedChecks(new Set());
-    // Reset selection to all-selected (re-use cached catalog)
-    if (catalog) setSelectedChecks(new Set(catalog.map(e => e.name)));
+    setExpandedChecks([]);
+    if (catalog) setSelectedChecks(catalog.map(e => e.name));
   };
 
   const handleClose = () => { resetForm(); onClose(); };
@@ -285,7 +275,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
     setError(null);
     try {
       const allNames = (catalog ?? []).map(e => e.name);
-      const isAllSelected = catalog === null || allNames.every(n => selectedChecks.has(n));
+      const isAllSelected = catalog === null || allNames.every(n => selectedChecks.includes(n));
 
       const body: Record<string, unknown> = {
         targetVersion: version,
@@ -308,7 +298,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
       const timeoutOverrides: Record<string, number> = {};
       for (const [name, val] of Object.entries(checkTimeouts)) {
         const n = parseInt(val, 10);
-        if (!isNaN(n) && n > 0 && selectedChecks.has(name)) timeoutOverrides[name] = n;
+        if (!isNaN(n) && n > 0 && selectedChecks.includes(name)) timeoutOverrides[name] = n;
       }
       if (Object.keys(timeoutOverrides).length > 0) body.checkTimeouts = timeoutOverrides;
 
@@ -331,7 +321,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
 
   const catalogGroups = catalog ? groupByPhase(catalog) : {};
   const totalChecks   = catalog?.length ?? 0;
-  const selectedCount = selectedChecks.size;
+  const selectedCount = selectedChecks.length;
 
   // ── Render ──
   return (
@@ -669,7 +659,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
 
                   {showPerCheckTimeouts && (
                     <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '8px 16px' }}>
-                      {catalog.filter(e => selectedChecks.has(e.name)).map(entry => (
+                      {catalog.filter(e => selectedChecks.includes(e.name)).map(entry => (
                         <div key={entry.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontSize: 13, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={entry.name}>
                             {entry.name}
@@ -755,8 +745,8 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                   {PHASE_ORDER.map(phase => {
                     const checks = catalogGroups[phase] ?? [];
                     if (checks.length === 0) return null;
-                    const phaseSelectedCount = checks.filter(e => selectedChecks.has(e.name)).length;
-                    const isExpanded = expandedPhases.has(phase);
+                    const phaseSelectedCount = checks.filter(e => selectedChecks.includes(e.name)).length;
+                    const isExpanded = expandedPhases.includes(phase);
                     const allPhaseSelected = phaseSelectedCount === checks.length;
 
                     return (
@@ -788,8 +778,8 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                         {isExpanded && (
                           <div style={{ background: T.bgPrimary }}>
                             {checks.map((entry, idx) => {
-                              const isCheckExpanded = expandedChecks.has(entry.name);
-                              const isSelected = selectedChecks.has(entry.name);
+                              const isCheckExpanded = expandedChecks.includes(entry.name);
+                              const isSelected = selectedChecks.includes(entry.name);
                               return (
                                 <div
                                   key={entry.name}
