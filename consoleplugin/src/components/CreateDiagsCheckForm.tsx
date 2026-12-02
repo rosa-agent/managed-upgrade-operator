@@ -1,7 +1,7 @@
 import * as React from 'react';
 import {
-  Button, Checkbox, Form, FormGroup, FormSelect, FormSelectOption,
-  FormHelperText, HelperText, HelperTextItem, TextInput, Spinner,
+  Button, Checkbox, FormSelect, FormSelectOption,
+  TextInput, Spinner,
 } from '@patternfly/react-core';
 import { TimesIcon, SyncIcon } from '@patternfly/react-icons';
 import { consoleFetch, useK8sWatchResource, type K8sResourceCommon } from '@openshift-console/dynamic-plugin-sdk';
@@ -112,15 +112,12 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
   const [catalogError, setCatalogError]     = React.useState<string | null>(null);
   const [fetchingCatalog, setFetchingCatalog] = React.useState(false);
   const [selectedChecks, setSelectedChecks] = React.useState<string[]>([]);
-  const [showCheckCatalog, setShowCheckCatalog] = React.useState(false);
   const [expandedPhases, setExpandedPhases] = React.useState<string[]>([]);
   const [expandedChecks, setExpandedChecks] = React.useState<string[]>([]);
 
   // ── Timing options ──
-  const [showTimingOptions, setShowTimingOptions]   = React.useState(false);
   const [overallTimeout, setOverallTimeout]         = React.useState('');
   const [defaultCheckTimeout, setDefaultCheckTimeout] = React.useState('');
-  const [showPerCheckTimeouts, setShowPerCheckTimeouts] = React.useState(false);
   const [checkTimeouts, setCheckTimeouts]           = React.useState<Record<string, string>>({});
 
   // ── Cluster state ──
@@ -183,6 +180,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
       .then((data: { checks: CatalogEntry[] }) => {
         setCatalog(data.checks);
         setSelectedChecks(data.checks.map(e => e.name));
+        setExpandedPhases([...PHASE_ORDER]);
       })
       .catch(e => setCatalogError(e instanceof Error ? e.message : 'Failed to load check catalog'))
       .finally(() => setFetchingCatalog(false));
@@ -257,9 +255,6 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
     setUseCustomChannel(false);
     setError(null);
     setVersionsFetchError(null);
-    setShowCheckCatalog(false);
-    setShowTimingOptions(false);
-    setShowPerCheckTimeouts(false);
     setOverallTimeout('');
     setDefaultCheckTimeout('');
     setCheckTimeouts({});
@@ -323,7 +318,17 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
   const totalChecks   = catalog?.length ?? 0;
   const selectedCount = selectedChecks.length;
 
-  // ── Render ──
+  const fieldLabel = (text: string, required = false) => (
+    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4, color: T.textSubtle }}>
+      {text}{required && <span style={{ color: T.danger, marginLeft: 3 }}>*</span>}
+    </div>
+  );
+  const helperText = (text: React.ReactNode, variant: 'default' | 'error' | 'warning' = 'default') => (
+    <div style={{ fontSize: 12, marginTop: 4, color: variant === 'error' ? T.danger : variant === 'warning' ? T.warning : T.textMuted }}>
+      {text}
+    </div>
+  );
+
   return (
     <div style={{
       marginTop: 16,
@@ -333,7 +338,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
       background: T.bgSecondary,
       boxShadow: T.shadow,
     }}>
-      {/* Header */}
+      {/* ── Header ── */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
         <div>
           <div style={{ fontWeight: 700, fontSize: 18 }}>
@@ -341,7 +346,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
           </div>
           {currentVersion && (
             <div style={{ marginTop: 4, fontSize: 13, color: T.textSubtle }}>
-              Current cluster version: <strong style={{ color: T.textSubtle }}>{currentVersion}</strong>
+              Current cluster version: <strong>{currentVersion}</strong>
             </div>
           )}
         </div>
@@ -350,507 +355,287 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
         </Button>
       </div>
 
-      {/* Error message */}
       {error && (
-        <div style={{
-          padding: '10px 14px', marginBottom: 16,
-          background: T.dangerBg,
-          borderLeft: `3px solid ${T.danger}`,
-          borderRadius: T.radiusSm, color: T.danger, fontSize: 13,
-        }}>
+        <div style={{ padding: '10px 14px', marginBottom: 16, background: T.dangerBg, borderLeft: `3px solid ${T.danger}`, borderRadius: T.radiusSm, color: T.danger, fontSize: 13 }}>
           {error}
         </div>
       )}
 
-      <Form>
-        {/* ── Version ── */}
-        <FormGroup label="Target Version" isRequired fieldId="version">
-          {(fetchingVersions || (!cvLoaded && !dynamicVersions)) && (
-            <><Spinner size="sm" /> Loading available versions…</>
-          )}
+      {/* ── Basic fields: 2-column grid ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px 24px' }}>
 
+        {/* Version */}
+        <div>
+          {fieldLabel('Target Version', true)}
+          {(fetchingVersions || (!cvLoaded && !dynamicVersions)) && <><Spinner size="sm" /> Loading…</>}
           {cvLoaded && !useCustomVersion && (
             <>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                <div style={{ flex: 1 }}>
-                  <FormSelect
-                    id="version"
-                    value={version}
-                    onChange={(_e, v) => {
-                      if (v === '__custom__') { setUseCustomVersion(true); setVersion(''); }
-                      else setVersion(v);
-                    }}
-                    aria-label="Select target version"
-                    isDisabled={fetchingVersions}
-                  >
-                    <FormSelectOption value="" label="Select a version…" isPlaceholder />
-                    {currentVersion && (
-                      <FormSelectOption value={currentVersion} label={`${currentVersion} (current)`} isDisabled />
-                    )}
-                    {dynamicVersions && dynamicVersions.channel === channel ? (
-                      <>
-                        {dynamicVersions.availableUpdates.length > 0 && (
-                          <>
-                            <FormSelectOption value="" label="— Available Updates —" isDisabled />
-                            {dynamicVersions.availableUpdates.map(u => (
-                              <FormSelectOption key={u.version} value={u.version} label={u.version} />
-                            ))}
-                          </>
-                        )}
-                        {dynamicVersions.conditionalUpdates.length > 0 && (
-                          <>
-                            <FormSelectOption value="" label="— Conditional Updates —" isDisabled />
-                            {dynamicVersions.conditionalUpdates.map(u => (
-                              <FormSelectOption
-                                key={u.version}
-                                value={u.version}
-                                label={`${u.version}${u.risks && u.risks.length > 0 ? ` — ${u.risks[0]}` : ''}`}
-                              />
-                            ))}
-                          </>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        {availableUpdates.length > 0 && (
-                          <>
-                            <FormSelectOption value="" label="— Available Updates —" isDisabled />
-                            {availableUpdates.map(u => (
-                              <FormSelectOption key={u.version} value={u.version} label={u.version} />
-                            ))}
-                          </>
-                        )}
-                        {conditionalUpdates.length > 0 && (
-                          <>
-                            <FormSelectOption value="" label="— Conditional Updates —" isDisabled />
-                            {conditionalUpdates.map(u => (
-                              <FormSelectOption
-                                key={u.release.version}
-                                value={u.release.version}
-                                label={`${u.release.version}${u.risks?.[0]?.name ? ` — ${u.risks[0].name}` : ''}`}
-                              />
-                            ))}
-                          </>
-                        )}
-                      </>
-                    )}
-                    <FormSelectOption value="" label="—" isDisabled />
-                    <FormSelectOption value="__custom__" label="Custom version…" />
-                  </FormSelect>
-                </div>
-
+              <div style={{ display: 'flex', gap: 6 }}>
+                <FormSelect
+                  id="version"
+                  value={version}
+                  onChange={(_e, v) => { if (v === '__custom__') { setUseCustomVersion(true); setVersion(''); } else setVersion(v); }}
+                  aria-label="Select target version"
+                  isDisabled={fetchingVersions}
+                  style={{ flex: 1 }}
+                >
+                  <FormSelectOption value="" label="Select a version…" isPlaceholder />
+                  {currentVersion && <FormSelectOption value={currentVersion} label={`${currentVersion} (current)`} isDisabled />}
+                  {dynamicVersions && dynamicVersions.channel === channel ? (
+                    <>
+                      {dynamicVersions.availableUpdates.length > 0 && (<>
+                        <FormSelectOption value="" label="— Available Updates —" isDisabled />
+                        {dynamicVersions.availableUpdates.map(u => <FormSelectOption key={u.version} value={u.version} label={u.version} />)}
+                      </>)}
+                      {dynamicVersions.conditionalUpdates.length > 0 && (<>
+                        <FormSelectOption value="" label="— Conditional Updates —" isDisabled />
+                        {dynamicVersions.conditionalUpdates.map(u => (
+                          <FormSelectOption key={u.version} value={u.version} label={`${u.version}${u.risks?.[0] ? ` — ${u.risks[0]}` : ''}`} />
+                        ))}
+                      </>)}
+                    </>
+                  ) : (
+                    <>
+                      {availableUpdates.length > 0 && (<>
+                        <FormSelectOption value="" label="— Available Updates —" isDisabled />
+                        {availableUpdates.map(u => <FormSelectOption key={u.version} value={u.version} label={u.version} />)}
+                      </>)}
+                      {conditionalUpdates.length > 0 && (<>
+                        <FormSelectOption value="" label="— Conditional Updates —" isDisabled />
+                        {conditionalUpdates.map(u => (
+                          <FormSelectOption key={u.release.version} value={u.release.version} label={`${u.release.version}${u.risks?.[0]?.name ? ` — ${u.risks[0].name}` : ''}`} />
+                        ))}
+                      </>)}
+                    </>
+                  )}
+                  <FormSelectOption value="" label="—" isDisabled />
+                  <FormSelectOption value="__custom__" label="Custom version…" />
+                </FormSelect>
                 {channel && CHANNEL_RE.test(channel) && !useCustomChannel && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => fetchAvailableVersions(channel, true)}
-                    isDisabled={fetchingVersions}
-                    icon={<SyncIcon />}
-                    aria-label="Refresh available versions"
-                  >
-                    {fetchingVersions ? 'Refreshing...' : 'Refresh'}
+                  <Button variant="plain" onClick={() => fetchAvailableVersions(channel, true)} isDisabled={fetchingVersions} aria-label="Refresh" title="Refresh available versions">
+                    <SyncIcon />
                   </Button>
                 )}
               </div>
-
-              <FormHelperText>
-                <HelperText><HelperTextItem variant={versionsFetchError ? 'error' : 'default'}>
-                  {versionsFetchError ? (
-                    `Error: ${versionsFetchError}`
-                  ) : dynamicVersions && dynamicVersions.channel === channel ? (
-                    <>
-                      Versions for <strong>{dynamicVersions.channel}</strong>
-                      {' · '}
-                      {dynamicVersions.availableUpdates.length + dynamicVersions.conditionalUpdates.length === 0 ? (
-                        'No updates available'
-                      ) : (
-                        `${dynamicVersions.availableUpdates.length + dynamicVersions.conditionalUpdates.length} available`
-                      )}
-                      {' · '}
-                      Cached {new Date(dynamicVersions.cachedAt).toLocaleTimeString()}
-                    </>
-                  ) : availableUpdates.length === 0 && conditionalUpdates.length === 0 && currentVersion ? (
-                    'No updates available from CVO — use "Custom version…" to test any target.'
-                  ) : (
-                    'Select from available upgrade targets, or enter a custom version.'
-                  )}
-                </HelperTextItem></HelperText>
-              </FormHelperText>
+              {helperText(
+                versionsFetchError ? `Error: ${versionsFetchError}` :
+                dynamicVersions?.channel === channel
+                  ? `${dynamicVersions.availableUpdates.length + dynamicVersions.conditionalUpdates.length} available · cached ${new Date(dynamicVersions.cachedAt).toLocaleTimeString()}`
+                  : 'Select from available upgrade targets',
+                versionsFetchError ? 'error' : 'default'
+              )}
             </>
           )}
-
           {cvLoaded && (cvError || useCustomVersion) && (
             <>
-              {cvError && (
-                <div style={{ padding: '8px 12px', marginBottom: 8, background: T.warningBg, borderLeft: `3px solid ${T.warning}`, borderRadius: T.radiusSm, fontSize: 13, color: T.warning }}>
-                  Unable to load available versions — enter manually
-                </div>
-              )}
-              <TextInput
-                id="version-custom"
-                value={version}
-                onChange={(_e, v) => setVersion(v)}
-                placeholder="e.g. 4.22.22"
-                validated={versionError ? 'error' : 'default'}
-                isRequired
-              />
-              <FormHelperText>
-                <HelperText>
-                  <HelperTextItem variant={versionError ? 'error' : 'default'}>
-                    {versionError || (
-                      useCustomVersion
-                        ? <Button variant="link" isInline onClick={() => { setUseCustomVersion(false); setVersion(''); }}>← Back to version list</Button>
-                        : 'Enter the target version in X.Y.Z format'
-                    )}
-                  </HelperTextItem>
-                </HelperText>
-              </FormHelperText>
+              {cvError && helperText('Could not load versions from CVO — enter manually', 'warning')}
+              <TextInput id="version-custom" value={version} onChange={(_e, v) => setVersion(v)} placeholder="e.g. 4.22.22" validated={versionError ? 'error' : 'default'} isRequired />
+              {helperText(versionError || <Button variant="link" isInline onClick={() => { setUseCustomVersion(false); setVersion(''); }}>← Back to list</Button>, versionError ? 'error' : 'default')}
             </>
           )}
-        </FormGroup>
+        </div>
 
-        {/* ── Channel ── */}
-        <FormGroup label="Target Channel" isRequired fieldId="channel">
+        {/* Channel */}
+        <div>
+          {fieldLabel('Target Channel', true)}
           {!useCustomChannel ? (
             <>
-              <FormSelect
-                id="channel"
-                value={channel}
-                onChange={(_e, v) => {
-                  if (v === '__custom__') { setUseCustomChannel(true); setChannel(''); }
-                  else setChannel(v);
-                }}
-                aria-label="Select target channel"
-              >
+              <FormSelect id="channel" value={channel} onChange={(_e, v) => { if (v === '__custom__') { setUseCustomChannel(true); setChannel(''); } else setChannel(v); }} aria-label="Select target channel">
                 <FormSelectOption value="" label="Select a channel…" isPlaceholder />
-                {currentChannel && (
-                  <FormSelectOption value={currentChannel} label={`${currentChannel} (current)`} />
-                )}
-                {channelXY && (
-                  <>
-                    <FormSelectOption value="" label="— Sibling Channels —" isDisabled />
-                    {['stable', 'fast', 'candidate'].map(t => {
-                      const c = `${t}-${channelXY}`;
-                      return c !== currentChannel
-                        ? <FormSelectOption key={c} value={c} label={c} />
-                        : null;
-                    })}
-                  </>
-                )}
+                {currentChannel && <FormSelectOption value={currentChannel} label={`${currentChannel} (current)`} />}
+                {channelXY && (<>
+                  <FormSelectOption value="" label="— Sibling Channels —" isDisabled />
+                  {['stable', 'fast', 'candidate'].map(t => { const c = `${t}-${channelXY}`; return c !== currentChannel ? <FormSelectOption key={c} value={c} label={c} /> : null; })}
+                </>)}
                 <FormSelectOption value="" label="—" isDisabled />
                 <FormSelectOption value="__custom__" label="Custom channel…" />
               </FormSelect>
-              <FormHelperText>
-                <HelperText>
-                  <HelperTextItem variant={channelError ? 'error' : 'default'}>
-                    {channelError || 'stable (production), fast (early access), candidate (pre-release)'}
-                  </HelperTextItem>
-                </HelperText>
-              </FormHelperText>
+              {helperText(channelError || 'stable · fast · candidate · eus', channelError ? 'error' : 'default')}
             </>
           ) : (
             <>
-              <TextInput
-                id="channel-custom"
-                value={channel}
-                onChange={(_e, v) => setChannel(v)}
-                placeholder="e.g. stable-4.22"
-                validated={channelError ? 'error' : 'default'}
-                isRequired
-              />
-              <FormHelperText>
-                <HelperText>
-                  <HelperTextItem variant={channelError ? 'error' : 'default'}>
-                    {channelError || (
-                      <Button variant="link" isInline onClick={() => { setUseCustomChannel(false); setChannel(currentChannel); }}>← Back to channel list</Button>
-                    )}
-                  </HelperTextItem>
-                </HelperText>
-              </FormHelperText>
+              <TextInput id="channel-custom" value={channel} onChange={(_e, v) => setChannel(v)} placeholder="e.g. stable-4.22" validated={channelError ? 'error' : 'default'} isRequired />
+              {helperText(channelError || <Button variant="link" isInline onClick={() => { setUseCustomChannel(false); setChannel(currentChannel); }}>← Back to list</Button>, channelError ? 'error' : 'default')}
             </>
           )}
-        </FormGroup>
+        </div>
 
-        {/* ── Platform ── */}
-        <FormGroup label="Platform" isRequired fieldId="platform">
-          <FormSelect
-            id="platform"
-            value={platform}
-            onChange={detectedPlatform ? undefined : ((_e, v) => setPlatform(v as 'OSD' | 'ARO'))}
-            isDisabled={!!detectedPlatform}
-            aria-label="Platform type"
-          >
+        {/* Platform */}
+        <div>
+          {fieldLabel('Platform', true)}
+          <FormSelect id="platform" value={platform} onChange={detectedPlatform ? undefined : ((_e, v) => setPlatform(v as 'OSD' | 'ARO'))} isDisabled={!!detectedPlatform} aria-label="Platform type">
             <FormSelectOption value="OSD" label="OpenShift Dedicated (OSD)" />
             <FormSelectOption value="ARO" label="Azure Red Hat OpenShift (ARO)" />
           </FormSelect>
-          {detectedPlatform && (
-            <FormHelperText>
-              <HelperText><HelperTextItem>Detected from cluster configuration</HelperTextItem></HelperText>
-            </FormHelperText>
-          )}
-        </FormGroup>
-
-        {/* ── Description (optional) ── */}
-        <FormGroup label="Description" fieldId="description">
-          <TextInput
-            id="description"
-            value={description}
-            onChange={(_e, v) => setDescription(v)}
-            placeholder="e.g. Pre-upgrade planning, in-progress upgrade diagnosis, post-failure analysis"
-          />
-          <FormHelperText>
-            <HelperText><HelperTextItem>Optional label stored with this report — useful for identifying its purpose later</HelperTextItem></HelperText>
-          </FormHelperText>
-        </FormGroup>
-
-        {/* ── Timing Options ── */}
-        <div style={{ borderTop: `1px solid ${T.border}`, paddingTop: 16, marginTop: 4 }}>
-          <button
-            type="button"
-            onClick={() => setShowTimingOptions(v => !v)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: T.textSubtle }}
-          >
-            <span style={{ fontSize: 11 }}>{showTimingOptions ? '▼' : '▶'}</span>
-            <span style={{ fontWeight: 600 }}>Timeout Options</span>
-            {!showTimingOptions && (overallTimeout || defaultCheckTimeout || Object.values(checkTimeouts).some(v => v)) && (
-              <span style={{ fontSize: 12, color: T.warning }}>· customized</span>
-            )}
-          </button>
-
-          {showTimingOptions && (
-            <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 24px' }}>
-              <FormGroup label="Overall Timeout (seconds)" fieldId="overall-timeout">
-                <TextInput
-                  id="overall-timeout"
-                  type="number"
-                  value={overallTimeout}
-                  onChange={(_e, v) => setOverallTimeout(v)}
-                  placeholder="0 = no limit"
-                />
-                <FormHelperText>
-                  <HelperText><HelperTextItem>Wall-clock limit for all checks combined. Checks not yet started are recorded as TimedOut.</HelperTextItem></HelperText>
-                </FormHelperText>
-              </FormGroup>
-
-              <FormGroup label="Default Check Timeout (seconds)" fieldId="default-check-timeout">
-                <TextInput
-                  id="default-check-timeout"
-                  type="number"
-                  value={defaultCheckTimeout}
-                  onChange={(_e, v) => setDefaultCheckTimeout(v)}
-                  placeholder="30 (operator default)"
-                />
-                <FormHelperText>
-                  <HelperText><HelperTextItem>Per-check timeout fallback for checks that do not declare their own. Overrides the operator default of 30s.</HelperTextItem></HelperText>
-                </FormHelperText>
-              </FormGroup>
-
-              {/* Per-check timeout overrides */}
-              {catalog && catalog.length > 0 && (
-                <div style={{ gridColumn: '1 / -1' }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowPerCheckTimeouts(v => !v)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: T.textSubtle }}
-                  >
-                    <span style={{ fontSize: 10 }}>{showPerCheckTimeouts ? '▼' : '▶'}</span>
-                    Per-check timeout overrides
-                    {showPerCheckTimeouts && <span style={{ fontSize: 11, color: T.textMuted }}> — highest priority; enforced when set</span>}
-                  </button>
-
-                  {showPerCheckTimeouts && (
-                    <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '8px 16px' }}>
-                      {catalog.filter(e => selectedChecks.includes(e.name)).map(entry => (
-                        <div key={entry.name} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 13, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={entry.name}>
-                            {entry.name}
-                          </span>
-                          <TextInput
-                            id={`timeout-${entry.name}`}
-                            type="number"
-                            value={checkTimeouts[entry.name] ?? ''}
-                            onChange={(_e, v) => setCheckTimeouts(prev => ({ ...prev, [entry.name]: v }))}
-                            placeholder={String(entry.timeoutSeconds)}
-                            aria-label={`Timeout for ${entry.name}`}
-                            style={{ width: 80 }}
-                          />
-                          <span style={{ fontSize: 11, color: T.textMuted }}>s</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+          {detectedPlatform && helperText('Detected from cluster configuration')}
         </div>
 
-        {/* ── Check Selection ── */}
-        <div style={{ borderTop: `1px solid ${T.border}`, paddingTop: 16, marginTop: 4 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <button
-              type="button"
-              onClick={() => setShowCheckCatalog(v => !v)}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: T.textSubtle }}
-            >
-              <span style={{ fontSize: 11 }}>{showCheckCatalog ? '▼' : '▶'}</span>
-              <span style={{ fontWeight: 600 }}>Check Selection</span>
-            </button>
+        {/* Description */}
+        <div>
+          {fieldLabel('Description')}
+          <TextInput id="description" value={description} onChange={(_e, v) => setDescription(v)} placeholder="e.g. pre-upgrade check, post-failure analysis" />
+          {helperText('Optional label stored with this report')}
+        </div>
 
-            {/* Summary badge */}
-            <span style={{ fontSize: 12, color: T.textMuted }}>
-              {fetchingCatalog ? (
-                <><Spinner size="sm" /> Loading checks…</>
-              ) : catalogError ? (
-                <span style={{ color: T.warning }}>Could not load catalog — all checks will run</span>
-              ) : catalog ? (
-                selectedCount === totalChecks
-                  ? <span style={{ color: T.success }}>All {totalChecks} checks selected</span>
-                  : <span style={{ color: T.warning }}>{selectedCount} of {totalChecks} checks selected</span>
-              ) : null}
+        {/* Overall timeout */}
+        <div>
+          {fieldLabel('Overall Timeout (seconds)')}
+          <TextInput id="overall-timeout" type="number" value={overallTimeout} onChange={(_e, v) => setOverallTimeout(v)} placeholder="0 = no limit" />
+          {helperText('Wall-clock deadline for all checks combined')}
+        </div>
+
+        {/* Default check timeout */}
+        <div>
+          {fieldLabel('Default Check Timeout (seconds)')}
+          <TextInput id="default-check-timeout" type="number" value={defaultCheckTimeout} onChange={(_e, v) => setDefaultCheckTimeout(v)} placeholder="30 (operator default)" />
+          {helperText('Fallback per-check timeout; overrides the operator default of 30 s')}
+        </div>
+      </div>
+
+      {/* ── Check list ── */}
+      <div style={{ marginTop: 20, borderTop: `1px solid ${T.border}`, paddingTop: 16 }}>
+        {/* Section header */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <span style={{ fontWeight: 700, fontSize: 14 }}>Checks to Run</span>
+          {fetchingCatalog && <><Spinner size="sm" /><span style={{ fontSize: 12, color: T.textMuted }}>Loading…</span></>}
+          {catalog && (
+            <span style={{ fontSize: 12, color: selectedCount === totalChecks ? T.textMuted : T.warning }}>
+              {selectedCount}/{totalChecks} selected
             </span>
+          )}
+          {catalog && selectedCount < totalChecks && (
+            <Button variant="link" isInline style={{ fontSize: 12 }} onClick={() => toggleAll(true)}>Select all</Button>
+          )}
+          {catalog && selectedCount > 0 && selectedCount === totalChecks && (
+            <Button variant="link" isInline style={{ fontSize: 12, color: T.textMuted }} onClick={() => toggleAll(false)}>Deselect all</Button>
+          )}
+          {catalogError && <span style={{ fontSize: 12, color: T.warning }}>Could not load catalog — all checks will run</span>}
+        </div>
+
+        {/* Column header row */}
+        {catalog && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px', fontSize: 11, fontWeight: 600, color: T.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <span style={{ width: 20, flexShrink: 0 }} />
+            <span style={{ width: 20, flexShrink: 0 }} />
+            <span style={{ flex: 1 }}>Check</span>
+            <span style={{ width: 70, flexShrink: 0, textAlign: 'center' }}>Owner</span>
+            <span style={{ width: 100, flexShrink: 0, textAlign: 'right' }}>Timeout (s)</span>
           </div>
+        )}
 
-          {showCheckCatalog && (
-            <div style={{ marginTop: 12 }}>
-              {catalogError && (
-                <div style={{ padding: '10px 14px', marginBottom: 12, background: T.warningBg, borderLeft: `3px solid ${T.warning}`, borderRadius: T.radiusSm, fontSize: 13, color: T.warning }}>
-                  {catalogError} — all checks will run. The catalog is used only for selective execution.
+        {/* Phase groups */}
+        {catalog && PHASE_ORDER.map(phase => {
+          const checks = catalogGroups[phase] ?? [];
+          if (checks.length === 0) return null;
+          const phaseSelectedCount = checks.filter(e => selectedChecks.includes(e.name)).length;
+          const isExpanded = expandedPhases.includes(phase);
+          const allPhaseSelected = phaseSelectedCount === checks.length;
+
+          return (
+            <div key={phase} style={{ marginBottom: 4, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, overflow: 'hidden' }}>
+              {/* Phase header */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', background: T.bgSecondary }}>
+                <div style={{ width: 20, flexShrink: 0, display: 'flex', alignItems: 'center' }}>
+                  <Checkbox
+                    id={`phase-${phase}`}
+                    isChecked={allPhaseSelected}
+                    onChange={(_e, checked) => togglePhase(phase, checked)}
+                    aria-label={`Select all ${PHASE_LABELS[phase]} checks`}
+                  />
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => togglePhaseExpand(phase)}
+                  style={{ flex: 1, background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, padding: 0, textAlign: 'left' }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em', color: T.textSubtle }}>{PHASE_LABELS[phase]}</span>
+                  <span style={{ fontSize: 11, color: T.textMuted }}>{phaseSelectedCount}/{checks.length}</span>
+                  <span style={{ marginLeft: 'auto', fontSize: 10, color: T.textMuted }}>{isExpanded ? '▲' : '▼'}</span>
+                </button>
+              </div>
 
-              {fetchingCatalog && (
-                <div style={{ padding: '12px', textAlign: 'center', color: T.textMuted }}>
-                  <Spinner size="md" /> Loading check catalog…
-                </div>
-              )}
-
-              {catalog && (
-                <>
-                  {/* Global select-all row */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: T.bgSecondary, borderRadius: T.radiusSm, marginBottom: 8 }}>
-                    <Checkbox
-                      id="select-all-checks"
-                      label={<span style={{ fontWeight: 600 }}>All Checks ({selectedCount}/{totalChecks})</span>}
-                      isChecked={selectedCount === totalChecks}
-                      onChange={(_e, checked) => toggleAll(checked)}
-                    />
-                    {selectedCount < totalChecks && (
-                      <Button variant="link" isInline style={{ fontSize: 12 }} onClick={() => toggleAll(true)}>
-                        Select all
-                      </Button>
+              {/* Check rows */}
+              {isExpanded && checks.map((entry, idx) => {
+                const isCheckExpanded = expandedChecks.includes(entry.name);
+                const isSelected = selectedChecks.includes(entry.name);
+                const ownerIsCustomer = entry.owner === 'customer';
+                return (
+                  <div
+                    key={entry.name}
+                    style={{
+                      borderTop: idx === 0 ? `1px solid ${T.border}` : `1px solid ${T.border}`,
+                      opacity: isSelected ? 1 : 0.45,
+                      background: T.bgPrimary,
+                    }}
+                  >
+                    {/* Main row */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 8px' }}>
+                      {/* Expand toggle */}
+                      <button
+                        type="button"
+                        onClick={() => toggleCheckExpand(entry.name)}
+                        aria-label={isCheckExpanded ? 'Collapse' : 'Expand'}
+                        style={{ width: 20, flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer', color: T.textMuted, padding: 0, fontSize: 10, lineHeight: 1 }}
+                      >
+                        {isCheckExpanded ? '▼' : '▶'}
+                      </button>
+                      {/* Checkbox */}
+                      <div style={{ width: 20, flexShrink: 0 }}>
+                        <Checkbox
+                          id={`check-${entry.name}`}
+                          isChecked={isSelected}
+                          onChange={(_e, checked) => toggleCheck(entry.name, checked)}
+                          aria-label={entry.name}
+                        />
+                      </div>
+                      {/* Name */}
+                      <span style={{ flex: 1, fontSize: 13, fontWeight: isSelected ? 500 : 400 }}>{entry.name}</span>
+                      {/* Owner badge */}
+                      <span style={{
+                        width: 70, flexShrink: 0, textAlign: 'center',
+                        fontSize: 10, padding: '2px 0', borderRadius: 10,
+                        background: ownerIsCustomer ? T.warningBg : T.dangerBg,
+                        color: ownerIsCustomer ? T.warning : T.textSubtle,
+                      }}>
+                        {ownerIsCustomer ? 'Admin' : 'Red Hat'}
+                      </span>
+                      {/* Timeout input */}
+                      <div style={{ width: 100, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end' }}>
+                        <TextInput
+                          id={`timeout-${entry.name}`}
+                          type="number"
+                          value={checkTimeouts[entry.name] ?? ''}
+                          onChange={(_e, v) => setCheckTimeouts(prev => ({ ...prev, [entry.name]: v }))}
+                          placeholder={String(entry.timeoutSeconds)}
+                          aria-label={`Timeout for ${entry.name}`}
+                          style={{ width: 68, textAlign: 'right' }}
+                        />
+                        <span style={{ fontSize: 11, color: T.textMuted, whiteSpace: 'nowrap' }}>s</span>
+                      </div>
+                    </div>
+                    {/* Description row */}
+                    {isCheckExpanded && (
+                      <div style={{ padding: '0 8px 10px 48px', fontSize: 13, color: T.textSubtle, lineHeight: 1.6 }}>
+                        {entry.description}
+                      </div>
                     )}
                   </div>
-
-                  {/* Phase groups */}
-                  {PHASE_ORDER.map(phase => {
-                    const checks = catalogGroups[phase] ?? [];
-                    if (checks.length === 0) return null;
-                    const phaseSelectedCount = checks.filter(e => selectedChecks.includes(e.name)).length;
-                    const isExpanded = expandedPhases.includes(phase);
-                    const allPhaseSelected = phaseSelectedCount === checks.length;
-
-                    return (
-                      <div key={phase} style={{ marginBottom: 6, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, overflow: 'hidden' }}>
-                        {/* Phase header */}
-                        <div style={{ display: 'flex', alignItems: 'center', padding: '8px 12px', background: T.bgSecondary, gap: 8 }}>
-                          <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center' }}>
-                            <Checkbox
-                              id={`phase-${phase}`}
-                              isChecked={allPhaseSelected}
-                              onChange={(_e, checked) => togglePhase(phase, checked)}
-                              aria-label={`Select all ${PHASE_LABELS[phase]} checks`}
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => togglePhaseExpand(phase)}
-                            style={{ flex: 1, background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, padding: 0, textAlign: 'left' }}
-                          >
-                            <span style={{ fontWeight: 600, fontSize: 13 }}>{PHASE_LABELS[phase]}</span>
-                            <span style={{ fontSize: 11, color: T.textMuted }}>
-                              {phaseSelectedCount}/{checks.length}
-                            </span>
-                            <span style={{ marginLeft: 'auto', fontSize: 11, color: T.textMuted }}>{isExpanded ? '▲' : '▼'}</span>
-                          </button>
-                        </div>
-
-                        {/* Check rows */}
-                        {isExpanded && (
-                          <div style={{ background: T.bgPrimary }}>
-                            {checks.map((entry, idx) => {
-                              const isCheckExpanded = expandedChecks.includes(entry.name);
-                              const isSelected = selectedChecks.includes(entry.name);
-                              return (
-                                <div
-                                  key={entry.name}
-                                  style={{
-                                    padding: '8px 12px 8px 20px',
-                                    borderTop: idx > 0 ? `1px solid ${T.border}` : undefined,
-                                    opacity: isSelected ? 1 : 0.5,
-                                  }}
-                                >
-                                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                                    <Checkbox
-                                      id={`check-${entry.name}`}
-                                      isChecked={isSelected}
-                                      onChange={(_e, checked) => toggleCheck(entry.name, checked)}
-                                      aria-label={entry.name}
-                                    />
-                                    <div style={{ flex: 1 }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                        <span style={{ fontWeight: 500, fontSize: 13 }}>{entry.name}</span>
-                                        <span style={{
-                                          fontSize: 10, padding: '1px 6px', borderRadius: 10,
-                                          background: entry.owner === 'customer' ? 'var(--pf-t--global--background--color--status--warning--default)' : 'var(--pf-t--global--background--color--status--info--default)',
-                                          color: entry.owner === 'customer' ? T.warning : 'var(--pf-t--global--color--status--info--default)',
-                                        }}>
-                                          {entry.owner === 'customer' ? 'Admin' : 'Red Hat'}
-                                        </span>
-                                        <span style={{ fontSize: 11, color: T.textMuted }}>{entry.timeoutSeconds}s default</span>
-                                        {checkTimeouts[entry.name] && parseInt(checkTimeouts[entry.name], 10) > 0 && (
-                                          <span style={{ fontSize: 11, color: T.warning }}>→ {checkTimeouts[entry.name]}s override</span>
-                                        )}
-                                      </div>
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleCheckExpand(entry.name)}
-                                        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: 12, color: T.textMuted, marginTop: 2 }}
-                                      >
-                                        {isCheckExpanded ? '▲ Hide description' : '▶ Show description'}
-                                      </button>
-                                      {isCheckExpanded && (
-                                        <div style={{ marginTop: 6, fontSize: 13, color: T.textSubtle, lineHeight: 1.5, maxWidth: 560 }}>
-                                          {entry.description}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </>
-              )}
+                );
+              })}
             </div>
-          )}
-        </div>
-      </Form>
+          );
+        })}
+      </div>
 
-      {/* Actions */}
-      <div style={{ marginTop: 24, display: 'flex', gap: 12, alignItems: 'center' }}>
-        <Button variant="primary" isLoading={submitting} isDisabled={!canSubmit} onClick={handleSubmit} style={{ borderRadius: T.radiusSm }}>
-          {submitting ? 'Starting…' : selectedCount < totalChecks && catalog
+      {/* ── Actions ── */}
+      <div style={{ marginTop: 20, display: 'flex', gap: 12, alignItems: 'center' }}>
+        <Button variant="primary" isLoading={submitting} isDisabled={!canSubmit} onClick={handleSubmit}>
+          {submitting ? 'Starting…' : catalog && selectedCount < totalChecks
             ? `Run ${selectedCount} Check${selectedCount !== 1 ? 's' : ''}`
             : 'Run Diagnostics'}
         </Button>
-        <Button variant="link" onClick={handleClose} isDisabled={submitting}>
-          Cancel
-        </Button>
-        {!fetchingCatalog && catalog && selectedCount < totalChecks && (
+        <Button variant="link" onClick={handleClose} isDisabled={submitting}>Cancel</Button>
+        {catalog && selectedCount < totalChecks && (
           <span style={{ fontSize: 12, color: T.warning, marginLeft: 'auto' }}>
             {totalChecks - selectedCount} check{totalChecks - selectedCount !== 1 ? 's' : ''} will be skipped
           </span>
