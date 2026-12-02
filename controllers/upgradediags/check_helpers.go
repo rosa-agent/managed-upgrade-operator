@@ -109,6 +109,7 @@ func runCheck(check DiagnosticsCheck, ctx context.Context, deps CheckDependencie
 				OwnerLabel:     ownerLabel(upgradev1alpha1.OwnerServiceTeam),
 				Action:         "Contact Red Hat support — this check panicked unexpectedly.",
 				CheckPhase:     check.CheckPhase(),
+				Labels:         check.Labels(),
 				TimeoutSeconds: int32(timeout.Seconds()),
 				StartedAt:      &start,
 				CompletedAt:    &end,
@@ -130,6 +131,7 @@ func runCheck(check DiagnosticsCheck, ctx context.Context, deps CheckDependencie
 		Description:    check.Description(),
 		Result:         output.Result,
 		CheckPhase:     check.CheckPhase(),
+		Labels:         check.Labels(),
 		TimeoutSeconds: int32(timeout.Seconds()),
 		StartedAt:      &start,
 		CompletedAt:    &end,
@@ -175,6 +177,7 @@ func timedOutResult(check DiagnosticsCheck, timeout time.Duration) upgradev1alph
 		OwnerLabel:     ownerLabel(upgradev1alpha1.OwnerServiceTeam),
 		Action:         "Increase spec.overallTimeoutSeconds or reduce the number of checks.",
 		CheckPhase:     check.CheckPhase(),
+		Labels:         check.Labels(),
 		TimeoutSeconds: int32(timeout.Seconds()),
 	}
 }
@@ -185,6 +188,7 @@ func skippedResult(check DiagnosticsCheck, timeout time.Duration) upgradev1alpha
 		Description:    check.Description(),
 		Result:         upgradev1alpha1.CheckResultSkipped,
 		CheckPhase:     check.CheckPhase(),
+		Labels:         check.Labels(),
 		TimeoutSeconds: int32(timeout.Seconds()),
 	}
 }

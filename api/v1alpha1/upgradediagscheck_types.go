@@ -219,6 +219,11 @@ type DiagsCheckResult struct {
 	// Findings provides rich, machine-readable per-finding details.
 	// +kubebuilder:validation:Optional
 	Findings []StructuredFinding `json:"findings,omitempty"`
+
+	// Labels is the key-value metadata returned by the check's Labels() method.
+	// Well-known key: "category" ("general-health" | "upgrade-specific").
+	// +kubebuilder:validation:Optional
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 const (

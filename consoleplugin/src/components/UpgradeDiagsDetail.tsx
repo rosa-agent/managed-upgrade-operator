@@ -287,10 +287,10 @@ const CheckRowDetail: React.FC<{ c: DiagsCheckResult }> = ({ c }) => {
         </div>
       )}
 
-      {/* Elapsed time */}
+      {/* Started timestamp (duration is shown inline in the results table row) */}
       {c.startedAt && (
         <div style={{ marginTop: 10, fontSize: 12, color: T.textMuted }}>
-          Duration: {elapsed(c.startedAt, c.completedAt)}
+          Started: {fmt(c.startedAt)}
         </div>
       )}
     </div>
@@ -435,8 +435,8 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
                 <th style={{ ...thStyle, width: 28, padding: '8px 6px' }} />
                 {(['name', 'result', 'phase', 'started'] as SortKey[]).map((col) => {
                   const active = sortKey === col;
-                  const label = col === 'name' ? 'Check' : col === 'started' ? 'Started' : col.charAt(0).toUpperCase() + col.slice(1);
-                  const width = col === 'result' ? 110 : col === 'phase' ? 100 : col === 'started' ? 170 : undefined;
+                  const label = col === 'name' ? 'Check' : col === 'started' ? 'Duration' : col.charAt(0).toUpperCase() + col.slice(1);
+                  const width = col === 'result' ? 110 : col === 'phase' ? 100 : col === 'started' ? 110 : undefined;
                   return (
                     <th
                       key={col}
@@ -470,7 +470,20 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
                         {hasDetail ? (isExpanded ? '▾' : '▸') : ''}
                       </td>
                       <td style={tdBase}>
-                        <div style={{ fontWeight: 600 }}>{humanize(c.name)}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 600 }}>{humanize(c.name)}</span>
+                          {c.labels?.category && (
+                            <span style={{
+                              fontSize: 10, fontWeight: 600, padding: '1px 6px',
+                              borderRadius: 'var(--pf-t--global--border--radius--pill)',
+                              background: T.bgSecondary, color: T.textMuted,
+                              border: `1px solid ${T.border}`, letterSpacing: '0.03em',
+                              whiteSpace: 'nowrap',
+                            }}>
+                              {c.labels.category}
+                            </span>
+                          )}
+                        </div>
                         {c.description && (
                           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4, marginTop: 2 }}>
                             <span style={{ fontSize: 12, color: T.textMuted }}>
@@ -496,8 +509,34 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
                         <StatusBadge result={c.result} />
                       </td>
                       <td style={{ ...tdBase, color: T.textSubtle, fontSize: 12 }}>{c.checkPhase ?? '—'}</td>
-                      <td style={{ ...tdBase, color: T.textMuted, fontSize: 12 }}>
-                        {fmt(c.startedAt)}
+                      <td
+                        style={{ ...tdBase, fontSize: 12, whiteSpace: 'nowrap' }}
+                        title={c.startedAt ? `Started: ${fmt(c.startedAt)}` : undefined}
+                      >
+                        {(() => {
+                          const elapsedMs = c.startedAt
+                            ? (c.completedAt ? new Date(c.completedAt) : new Date()).getTime() - new Date(c.startedAt).getTime()
+                            : null;
+                          const elapsedS  = elapsedMs != null ? Math.max(0, Math.floor(elapsedMs / 1000)) : null;
+                          const timeoutS  = c.timeoutSeconds ?? 0;
+                          const pct       = elapsedS != null && timeoutS > 0 ? elapsedS / timeoutS : null;
+                          const color     = c.result === 'TimedOut' ? T.danger
+                            : pct == null       ? T.textMuted
+                            : pct >= 1          ? T.danger
+                            : pct >= 0.75       ? T.warning
+                            :                     T.success;
+                          const elapsedLabel = elapsedS != null
+                            ? (elapsedS < 60 ? `${elapsedS}s` : `${Math.floor(elapsedS / 60)}m ${elapsedS % 60}s`)
+                            : '—';
+                          return (
+                            <span>
+                              <span style={{ color, fontWeight: 600 }}>{elapsedLabel}</span>
+                              {timeoutS > 0 && (
+                                <span style={{ color: T.textMuted }}>{' '}/ {timeoutS}s</span>
+                              )}
+                            </span>
+                          );
+                        })()}
                       </td>
                     </tr>
                     {isExpanded && (

@@ -40,6 +40,7 @@ export interface DiagsCheckResult {
   error?: string;
   maxSeverity?: FindingSeverity;
   findings?: StructuredFinding[];
+  labels?: Record<string, string>;
 }
 
 export interface UpgradeDiagsCheckStatus {
