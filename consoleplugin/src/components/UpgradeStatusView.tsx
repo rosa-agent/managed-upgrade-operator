@@ -545,7 +545,7 @@ const NodeTable: React.FC<{ nodes: NodeStatus[] }> = ({ nodes }) => {
         display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center',
         padding: '8px 14px',
         borderBottom: `1px solid ${T.border}`,
-        background: T.bgPrimary,
+        background: T.bgSecondary,
         fontSize: 12,
       }}>
         <span style={{ color: T.textSubtle, fontWeight: 600, marginRight: 4 }}>
