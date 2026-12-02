@@ -88,10 +88,10 @@ const checkBorderColor = (result: CheckResult): string => {
 const SummaryBanner: React.FC<{
   issueCount: number;
   customerItems: DiagsCheckResult[];
-  redHatItems: DiagsCheckResult[];
+  openShiftItems: DiagsCheckResult[];
   otherItems: DiagsCheckResult[];
   hasErrors: boolean;
-}> = ({ issueCount, customerItems, redHatItems, otherItems, hasErrors }) => {
+}> = ({ issueCount, customerItems, openShiftItems, otherItems, hasErrors }) => {
   const borderColor = hasErrors ? T.danger : T.warning;
   const bg          = hasErrors ? T.dangerBg : T.warningBg;
   const icon        = hasErrors ? '✕' : '⚠';
@@ -113,10 +113,10 @@ const SummaryBanner: React.FC<{
           {customerItems.map(c => humanize(c.name)).join(', ')}
         </div>
       )}
-      {redHatItems.length > 0 && (
+      {openShiftItems.length > 0 && (
         <div style={{ fontSize: 13, marginBottom: 4 }}>
-          <strong>Red Hat action:</strong>{' '}
-          {redHatItems.map(c => humanize(c.name)).join(', ')}
+          <strong>OpenShift action:</strong>{' '}
+          {openShiftItems.map(c => humanize(c.name)).join(', ')}
         </div>
       )}
       {otherItems.length > 0 && (
@@ -148,7 +148,7 @@ const StructuredFindingsList: React.FC<{ findings: StructuredFinding[] }> = ({ f
         const color = sevColor(sf.severity);
         const ownerLabel = sf.ownerLabel
           ?? (sf.owner === 'customer' ? 'Admin action required'
-            : sf.owner === 'service-team' ? 'Red Hat action required'
+            : sf.owner === 'service-team' ? 'OpenShift action required'
             : null);
         const primaryResource = sf.resources?.[0];
         return (
@@ -214,7 +214,7 @@ const CheckRowDetail: React.FC<{ c: DiagsCheckResult }> = ({ c }) => {
     c.owner === 'customer'
       ? 'Admin action required'
       : c.owner === 'service-team'
-      ? 'Red Hat action required'
+      ? 'OpenShift action required'
       : null
   );
 
@@ -319,7 +319,7 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
 
   const issueChecks    = sorted.filter(c => c.result === 'Failed' || c.result === 'Error' || c.result === 'Warning');
   const customerItems  = issueChecks.filter(c => c.owner === 'customer');
-  const redHatItems    = issueChecks.filter(c => c.owner === 'service-team');
+  const openShiftItems    = issueChecks.filter(c => c.owner === 'service-team');
 
   // Backend computes targetMatchesCurrent; fall back to checking the UpgradeTarget check result
   // for older CR versions that predate the status field.
@@ -401,7 +401,7 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
         <SummaryBanner
           issueCount={issueCount}
           customerItems={customerItems}
-          redHatItems={redHatItems}
+          openShiftItems={openShiftItems}
           otherItems={otherItems}
           hasErrors={hasErrors}
         />

@@ -567,7 +567,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                       background: ownerIsCustomer ? T.warningBg : T.dangerBg,
                       color: ownerIsCustomer ? T.warning : T.textSubtle,
                     }}>
-                      {ownerIsCustomer ? 'Admin' : 'Red Hat'}
+                      {ownerIsCustomer ? 'Admin' : 'OpenShift'}
                     </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
                       <TextInput
