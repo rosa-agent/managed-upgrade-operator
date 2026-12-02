@@ -81,15 +81,6 @@ interface AvailableVersionsData {
   cacheExpiresAt: string;
 }
 
-function groupByPhase(catalog: CatalogEntry[]): Record<string, CatalogEntry[]> {
-  const groups: Record<string, CatalogEntry[]> = {};
-  for (const phase of PHASE_ORDER) groups[phase] = [];
-  for (const entry of catalog) {
-    if (!groups[entry.checkPhase]) groups[entry.checkPhase] = [];
-    groups[entry.checkPhase].push(entry);
-  }
-  return groups;
-}
 
 export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreated, initialValues }) => {
   // ── Target fields ──
@@ -112,7 +103,6 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
   const [catalogError, setCatalogError]     = React.useState<string | null>(null);
   const [fetchingCatalog, setFetchingCatalog] = React.useState(false);
   const [selectedChecks, setSelectedChecks] = React.useState<string[]>([]);
-  const [expandedPhases, setExpandedPhases] = React.useState<string[]>([]);
   const [expandedChecks, setExpandedChecks] = React.useState<string[]>([]);
 
   // ── Timing options ──
@@ -180,7 +170,6 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
       .then((data: { checks: CatalogEntry[] }) => {
         setCatalog(data.checks);
         setSelectedChecks(data.checks.map(e => e.name));
-        setExpandedPhases([...PHASE_ORDER]);
       })
       .catch(e => setCatalogError(e instanceof Error ? e.message : 'Failed to load check catalog'))
       .finally(() => setFetchingCatalog(false));
@@ -222,22 +211,8 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
     setSelectedChecks(prev => checked ? [...prev, name] : prev.filter(n => n !== name));
   };
 
-  const togglePhase = (phase: string, checked: boolean) => {
-    const names = (catalog ?? []).filter(e => e.checkPhase === phase).map(e => e.name);
-    setSelectedChecks(prev => {
-      const without = prev.filter(n => !names.includes(n));
-      return checked ? [...without, ...names] : without;
-    });
-  };
-
   const toggleAll = (checked: boolean) => {
     setSelectedChecks(checked ? (catalog ?? []).map(e => e.name) : []);
-  };
-
-  const togglePhaseExpand = (phase: string) => {
-    setExpandedPhases(prev =>
-      prev.includes(phase) ? prev.filter(p => p !== phase) : [...prev, phase]
-    );
   };
 
   const toggleCheckExpand = (name: string) => {
@@ -314,7 +289,6 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
 
   if (!isOpen) return null;
 
-  const catalogGroups = catalog ? groupByPhase(catalog) : {};
   const totalChecks   = catalog?.length ?? 0;
   const selectedCount = selectedChecks.length;
 
@@ -495,7 +469,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
       {/* ── Check list ── */}
       <div style={{ marginTop: 20, borderTop: `1px solid ${T.border}`, paddingTop: 16 }}>
         {/* Section header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
           <span style={{ fontWeight: 700, fontSize: 14 }}>Checks to Run</span>
           {fetchingCatalog && <><Spinner size="sm" /><span style={{ fontSize: 12, color: T.textMuted }}>Loading…</span></>}
           {catalog && (
@@ -507,100 +481,95 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
             <Button variant="link" isInline style={{ fontSize: 12 }} onClick={() => toggleAll(true)}>Select all</Button>
           )}
           {catalog && selectedCount > 0 && selectedCount === totalChecks && (
-            <Button variant="link" isInline style={{ fontSize: 12, color: T.textMuted }} onClick={() => toggleAll(false)}>Deselect all</Button>
+            <Button variant="link" isInline style={{ fontSize: 12 }} onClick={() => toggleAll(false)}>Deselect all</Button>
           )}
           {catalogError && <span style={{ fontSize: 12, color: T.warning }}>Could not load catalog — all checks will run</span>}
         </div>
 
-        {/* Column header row */}
-        {catalog && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px', fontSize: 11, fontWeight: 600, color: T.textMuted, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            <span style={{ width: 20, flexShrink: 0 }} />
-            <span style={{ width: 20, flexShrink: 0 }} />
-            <span style={{ flex: 1 }}>Check</span>
-            <span style={{ width: 70, flexShrink: 0, textAlign: 'center' }}>Owner</span>
-            <span style={{ width: 100, flexShrink: 0, textAlign: 'right' }}>Timeout (s)</span>
-          </div>
-        )}
-
-        {/* Phase groups */}
-        {catalog && PHASE_ORDER.map(phase => {
-          const checks = catalogGroups[phase] ?? [];
-          if (checks.length === 0) return null;
-          const phaseSelectedCount = checks.filter(e => selectedChecks.includes(e.name)).length;
-          const isExpanded = expandedPhases.includes(phase);
-          const allPhaseSelected = phaseSelectedCount === checks.length;
-
+        {catalog && (() => {
+          const sortedChecks = [...catalog].sort((a, b) => {
+            const pi = PHASE_ORDER.indexOf(a.checkPhase);
+            const pj = PHASE_ORDER.indexOf(b.checkPhase);
+            if (pi !== pj) return (pi < 0 ? 999 : pi) - (pj < 0 ? 999 : pj);
+            return a.name.localeCompare(b.name);
+          });
           return (
-            <div key={phase} style={{ marginBottom: 4, border: `1px solid ${T.border}`, borderRadius: T.radiusSm, overflow: 'hidden' }}>
-              {/* Phase header */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', background: T.bgSecondary }}>
-                <div style={{ width: 20, flexShrink: 0, display: 'flex', alignItems: 'center' }}>
-                  <Checkbox
-                    id={`phase-${phase}`}
-                    isChecked={allPhaseSelected}
-                    onChange={(_e, checked) => togglePhase(phase, checked)}
-                    aria-label={`Select all ${PHASE_LABELS[phase]} checks`}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => togglePhaseExpand(phase)}
-                  style={{ flex: 1, background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, padding: 0, textAlign: 'left' }}
-                >
-                  <span style={{ fontWeight: 700, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em', color: T.textSubtle }}>{PHASE_LABELS[phase]}</span>
-                  <span style={{ fontSize: 11, color: T.textMuted }}>{phaseSelectedCount}/{checks.length}</span>
-                  <span style={{ marginLeft: 'auto', fontSize: 10, color: T.textMuted }}>{isExpanded ? '▲' : '▼'}</span>
-                </button>
+            <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, overflow: 'hidden' }}>
+              {/* Table header */}
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: '28px 28px 1fr 110px 70px 90px',
+                gap: '0 8px',
+                padding: '6px 8px',
+                background: T.bgSecondary,
+                borderBottom: `1px solid ${T.border}`,
+                fontSize: 11, fontWeight: 600, color: T.textMuted,
+                textTransform: 'uppercase', letterSpacing: '0.05em',
+                alignItems: 'center',
+              }}>
+                <span />
+                <Checkbox
+                  id="select-all"
+                  isChecked={selectedCount === totalChecks}
+                  onChange={(_e, checked) => toggleAll(checked)}
+                  aria-label="Select all checks"
+                />
+                <span>Check</span>
+                <span>Phase</span>
+                <span style={{ textAlign: 'center' }}>Owner</span>
+                <span style={{ textAlign: 'right' }}>Timeout (s)</span>
               </div>
 
-              {/* Check rows */}
-              {isExpanded && checks.map((entry, idx) => {
+              {/* Rows */}
+              {sortedChecks.map((entry, idx) => {
                 const isCheckExpanded = expandedChecks.includes(entry.name);
                 const isSelected = selectedChecks.includes(entry.name);
                 const ownerIsCustomer = entry.owner === 'customer';
+                const phaseLabel = PHASE_LABELS[entry.checkPhase] ?? entry.checkPhase ?? '—';
                 return (
                   <div
                     key={entry.name}
                     style={{
-                      borderTop: idx === 0 ? `1px solid ${T.border}` : `1px solid ${T.border}`,
+                      borderTop: idx === 0 ? undefined : `1px solid ${T.border}`,
+                      background: idx % 2 === 0 ? T.bgPrimary : T.bgSecondary,
                       opacity: isSelected ? 1 : 0.45,
-                      background: T.bgPrimary,
                     }}
                   >
-                    {/* Main row */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 8px' }}>
-                      {/* Expand toggle */}
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: '28px 28px 1fr 110px 70px 90px',
+                      gap: '0 8px',
+                      padding: '7px 8px',
+                      alignItems: 'center',
+                    }}>
                       <button
                         type="button"
                         onClick={() => toggleCheckExpand(entry.name)}
                         aria-label={isCheckExpanded ? 'Collapse' : 'Expand'}
-                        style={{ width: 20, flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer', color: T.textMuted, padding: 0, fontSize: 10, lineHeight: 1 }}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: T.textMuted, padding: 0, fontSize: 10, textAlign: 'center' }}
                       >
                         {isCheckExpanded ? '▼' : '▶'}
                       </button>
-                      {/* Checkbox */}
-                      <div style={{ width: 20, flexShrink: 0 }}>
-                        <Checkbox
-                          id={`check-${entry.name}`}
-                          isChecked={isSelected}
-                          onChange={(_e, checked) => toggleCheck(entry.name, checked)}
-                          aria-label={entry.name}
-                        />
-                      </div>
-                      {/* Name */}
-                      <span style={{ flex: 1, fontSize: 13, fontWeight: isSelected ? 500 : 400 }}>{entry.name}</span>
-                      {/* Owner badge */}
+                      <Checkbox
+                        id={`check-${entry.name}`}
+                        isChecked={isSelected}
+                        onChange={(_e, checked) => toggleCheck(entry.name, checked)}
+                        aria-label={entry.name}
+                      />
+                      <span style={{ fontSize: 13, fontWeight: isSelected ? 500 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={entry.name}>
+                        {entry.name}
+                      </span>
+                      <span style={{ fontSize: 11, color: T.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {phaseLabel}
+                      </span>
                       <span style={{
-                        width: 70, flexShrink: 0, textAlign: 'center',
-                        fontSize: 10, padding: '2px 0', borderRadius: 10,
+                        textAlign: 'center', fontSize: 10, padding: '2px 4px', borderRadius: 10,
                         background: ownerIsCustomer ? T.warningBg : T.dangerBg,
                         color: ownerIsCustomer ? T.warning : T.textSubtle,
                       }}>
                         {ownerIsCustomer ? 'Admin' : 'Red Hat'}
                       </span>
-                      {/* Timeout input */}
-                      <div style={{ width: 100, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
                         <TextInput
                           id={`timeout-${entry.name}`}
                           type="number"
@@ -608,15 +577,14 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                           onChange={(_e, v) => setCheckTimeouts(prev => ({ ...prev, [entry.name]: v }))}
                           placeholder={String(entry.timeoutSeconds)}
                           aria-label={`Timeout for ${entry.name}`}
-                          style={{ width: 68, textAlign: 'right' }}
+                          style={{ width: 60, textAlign: 'right' }}
                         />
-                        <span style={{ fontSize: 11, color: T.textMuted, whiteSpace: 'nowrap' }}>s</span>
+                        <span style={{ fontSize: 11, color: T.textMuted }}>s</span>
                       </div>
                     </div>
-                    {/* Description row */}
                     {isCheckExpanded && (
-                      <div style={{ padding: '0 8px 10px 48px', fontSize: 13, color: T.textSubtle, lineHeight: 1.6 }}>
-                        {entry.description}
+                      <div style={{ padding: '0 8px 10px 64px', fontSize: 13, color: T.textSubtle, lineHeight: 1.6 }}>
+                        {entry.description || <em style={{ color: T.textMuted }}>No description available.</em>}
                       </div>
                     )}
                   </div>
@@ -624,7 +592,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
               })}
             </div>
           );
-        })}
+        })()}
       </div>
 
       {/* ── Actions ── */}
