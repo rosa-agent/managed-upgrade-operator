@@ -498,7 +498,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
             {/* Table header */}
             <div style={{
               display: 'grid',
-              gridTemplateColumns: '28px 28px 1fr 110px 70px 90px',
+              gridTemplateColumns: '28px 28px 1fr 70px 90px',
               gap: '0 8px',
               padding: '6px 8px',
               background: T.bgSecondary,
@@ -515,7 +515,6 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                 aria-label="Select all checks"
               />
               <span>Check</span>
-              <span>Phase</span>
               <span style={{ textAlign: 'center' }}>Owner</span>
               <span style={{ textAlign: 'right' }}>Timeout (s)</span>
             </div>
@@ -525,7 +524,6 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
               const isCheckExpanded = expandedChecks.includes(entry.name);
               const isSelected = selectedChecks.includes(entry.name);
               const ownerIsCustomer = entry.owner === 'customer';
-              const phaseLabel = PHASE_LABELS[entry.checkPhase] ?? entry.checkPhase ?? '';
               return (
                 <div
                   key={entry.name}
@@ -537,7 +535,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                 >
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: '28px 28px 1fr 110px 70px 90px',
+                    gridTemplateColumns: '28px 28px 1fr 70px 90px',
                     gap: '0 8px',
                     padding: '7px 8px',
                     alignItems: 'center',
@@ -558,9 +556,6 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                     />
                     <span style={{ fontSize: 13, fontWeight: isSelected ? 500 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={entry.name}>
                       {entry.name}
-                    </span>
-                    <span style={{ fontSize: 11, color: T.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {phaseLabel}
                     </span>
                     <span style={{
                       textAlign: 'center', fontSize: 10, padding: '2px 4px', borderRadius: 10,

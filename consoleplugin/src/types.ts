@@ -70,8 +70,8 @@ export interface CatalogEntry {
   name: string;
   description: string;
   owner: CheckOwner;
-  checkPhase: CheckPhase;
-  timeoutSeconds: number;
+  checkPhase?: CheckPhase;
+  timeoutSeconds?: number;
 }
 
 export interface UpgradeHistoryEntry {
