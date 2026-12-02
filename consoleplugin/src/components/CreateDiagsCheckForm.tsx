@@ -285,7 +285,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
       };
 
       if (!isAllSelected) {
-        const skipped = allNames.filter(n => !selectedChecks.has(n));
+        const skipped = allNames.filter(n => !selectedChecks.includes(n));
         if (skipped.length > 0) body.checksToSkip = skipped;
       }
 
