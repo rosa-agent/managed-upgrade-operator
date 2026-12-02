@@ -574,7 +574,7 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
                         type="number"
                         value={checkTimeouts[entry.name] ?? ''}
                         onChange={(_e, v) => setCheckTimeouts(prev => ({ ...prev, [entry.name]: v }))}
-                        placeholder={entry.timeoutSeconds != null ? String(entry.timeoutSeconds) : ''}
+                        placeholder={entry.timeoutSeconds != null ? String(entry.timeoutSeconds) : (defaultCheckTimeout || '30')}
                         aria-label={`Timeout for ${entry.name}`}
                         style={{ width: 60, textAlign: 'right' }}
                       />
