@@ -532,7 +532,39 @@ const NodeTable: React.FC<{ nodes: NodeStatus[] }> = ({ nodes }) => {
     background: T.bgSecondary,
   };
 
+  // Compute node-level upgrade state counts from per-node data.
+  const upgradedNodes    = nodes.filter(n => n.currentConfig === n.desiredConfig).length;
+  const notUpgradedNodes = nodes.length - upgradedNodes;
+  // Active-state nodes that are upgraded but unavailable, or in mid-flight phases.
+  const nodesWithIssues  = nodes.filter(n => (n.drainBlockers?.length ?? 0) > 0 || (n.providerErrors?.length ?? 0) > 0).length;
+
   return (
+    <>
+      {/* Node count summary — mirrors the pool card header breakdown */}
+      <div style={{
+        display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center',
+        padding: '8px 14px',
+        borderBottom: `1px solid ${T.border}`,
+        background: T.bgPrimary,
+        fontSize: 12,
+      }}>
+        <span style={{ color: T.textSubtle, fontWeight: 600, marginRight: 4 }}>
+          {nodes.length} node{nodes.length !== 1 ? 's' : ''}:
+        </span>
+        <span style={{ color: upgradedNodes === nodes.length ? T.success : T.info, fontWeight: 600 }}>
+          {upgradedNodes} upgraded
+        </span>
+        {notUpgradedNodes > 0 && (
+          <span style={{ color: T.textSubtle }}>
+            · <span style={{ fontWeight: 600 }}>{notUpgradedNodes}</span> not yet upgraded
+          </span>
+        )}
+        {nodesWithIssues > 0 && (
+          <span style={{ color: T.warning }}>
+            · <span style={{ fontWeight: 600 }}>{nodesWithIssues}</span> with issues
+          </span>
+        )}
+      </div>
     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
       <colgroup>
         <col style={{ width: 28 }} />
@@ -645,6 +677,7 @@ const NodeTable: React.FC<{ nodes: NodeStatus[] }> = ({ nodes }) => {
         })}
       </tbody>
     </table>
+    </>
   );
 };
 
@@ -680,16 +713,24 @@ const MachinePoolCard: React.FC<{ pool: MachinePoolStatus }> = ({ pool }) => {
         <span style={{ fontWeight: 700, fontSize: 14 }}>{pool.name}</span>
         <PhaseBadge phase={pool.phase} size="sm" />
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-          {/* Count pills */}
+          {/* Count pills — upgrade state first, then health */}
           <span style={countStyle(pool.updated < pool.total)}>
             <span style={{ fontSize: 16, fontWeight: 700, color: pool.updated === pool.total ? T.success : T.info }}>
-              {pool.updated}/{pool.total}
+              {pool.updated}
             </span>
-            <span style={{ fontSize: 10, color: T.textSubtle }}>updated</span>
+            <span style={{ fontSize: 10, color: T.textSubtle }}>upgraded</span>
           </span>
+          {pool.total - pool.updated > 0 && (
+            <span style={countStyle(false)}>
+              <span style={{ fontSize: 16, fontWeight: 700, color: T.textSubtle }}>
+                {pool.total - pool.updated}
+              </span>
+              <span style={{ fontSize: 10, color: T.textMuted }}>not yet upgraded</span>
+            </span>
+          )}
           <span style={countStyle()}>
             <span style={{ fontSize: 16, fontWeight: 700 }}>{pool.ready}</span>
-            <span style={{ fontSize: 10, color: T.textSubtle }}>ready</span>
+            <span style={{ fontSize: 10, color: T.textSubtle }}>available</span>
           </span>
           {pool.unavailable > 0 && (
             <span style={countStyle(true)}>
@@ -1101,7 +1142,7 @@ const UpgradePhaseStepper: React.FC<{
       summary: totalWorkerNodes > 0
         ? notStarted
           ? `${totalWorkerNodes} node${totalWorkerNodes !== 1 ? 's' : ''}`
-          : `${updatedWorkerNodes}/${totalWorkerNodes} updated`
+          : `${updatedWorkerNodes}/${totalWorkerNodes} upgraded`
         : '—',
     },
     {
