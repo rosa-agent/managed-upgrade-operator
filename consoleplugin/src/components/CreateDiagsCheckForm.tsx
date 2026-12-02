@@ -292,6 +292,13 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
   const totalChecks   = catalog?.length ?? 0;
   const selectedCount = selectedChecks.length;
 
+  const sortedChecks = catalog ? [...catalog].sort((a, b) => {
+    const pi = PHASE_ORDER.indexOf(a.checkPhase);
+    const pj = PHASE_ORDER.indexOf(b.checkPhase);
+    if (pi !== pj) return (pi < 0 ? 999 : pi) - (pj < 0 ? 999 : pj);
+    return a.name.localeCompare(b.name);
+  }) : [];
+
   const fieldLabel = (text: string, required = false) => (
     <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4, color: T.textSubtle }}>
       {text}{required && <span style={{ color: T.danger, marginLeft: 3 }}>*</span>}
@@ -486,113 +493,105 @@ export const CreateDiagsCheckForm: React.FC<Props> = ({ isOpen, onClose, onCreat
           {catalogError && <span style={{ fontSize: 12, color: T.warning }}>Could not load catalog — all checks will run</span>}
         </div>
 
-        {catalog && (() => {
-          const sortedChecks = [...catalog].sort((a, b) => {
-            const pi = PHASE_ORDER.indexOf(a.checkPhase);
-            const pj = PHASE_ORDER.indexOf(b.checkPhase);
-            if (pi !== pj) return (pi < 0 ? 999 : pi) - (pj < 0 ? 999 : pj);
-            return a.name.localeCompare(b.name);
-          });
-          return (
-            <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, overflow: 'hidden' }}>
-              {/* Table header */}
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: '28px 28px 1fr 110px 70px 90px',
-                gap: '0 8px',
-                padding: '6px 8px',
-                background: T.bgSecondary,
-                borderBottom: `1px solid ${T.border}`,
-                fontSize: 11, fontWeight: 600, color: T.textMuted,
-                textTransform: 'uppercase', letterSpacing: '0.05em',
-                alignItems: 'center',
-              }}>
-                <span />
-                <Checkbox
-                  id="select-all"
-                  isChecked={selectedCount === totalChecks}
-                  onChange={(_e, checked) => toggleAll(checked)}
-                  aria-label="Select all checks"
-                />
-                <span>Check</span>
-                <span>Phase</span>
-                <span style={{ textAlign: 'center' }}>Owner</span>
-                <span style={{ textAlign: 'right' }}>Timeout (s)</span>
-              </div>
-
-              {/* Rows */}
-              {sortedChecks.map((entry, idx) => {
-                const isCheckExpanded = expandedChecks.includes(entry.name);
-                const isSelected = selectedChecks.includes(entry.name);
-                const ownerIsCustomer = entry.owner === 'customer';
-                const phaseLabel = PHASE_LABELS[entry.checkPhase] ?? entry.checkPhase ?? '—';
-                return (
-                  <div
-                    key={entry.name}
-                    style={{
-                      borderTop: idx === 0 ? undefined : `1px solid ${T.border}`,
-                      background: idx % 2 === 0 ? T.bgPrimary : T.bgSecondary,
-                      opacity: isSelected ? 1 : 0.45,
-                    }}
-                  >
-                    <div style={{
-                      display: 'grid',
-                      gridTemplateColumns: '28px 28px 1fr 110px 70px 90px',
-                      gap: '0 8px',
-                      padding: '7px 8px',
-                      alignItems: 'center',
-                    }}>
-                      <button
-                        type="button"
-                        onClick={() => toggleCheckExpand(entry.name)}
-                        aria-label={isCheckExpanded ? 'Collapse' : 'Expand'}
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: T.textMuted, padding: 0, fontSize: 10, textAlign: 'center' }}
-                      >
-                        {isCheckExpanded ? '▼' : '▶'}
-                      </button>
-                      <Checkbox
-                        id={`check-${entry.name}`}
-                        isChecked={isSelected}
-                        onChange={(_e, checked) => toggleCheck(entry.name, checked)}
-                        aria-label={entry.name}
-                      />
-                      <span style={{ fontSize: 13, fontWeight: isSelected ? 500 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={entry.name}>
-                        {entry.name}
-                      </span>
-                      <span style={{ fontSize: 11, color: T.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {phaseLabel}
-                      </span>
-                      <span style={{
-                        textAlign: 'center', fontSize: 10, padding: '2px 4px', borderRadius: 10,
-                        background: ownerIsCustomer ? T.warningBg : T.dangerBg,
-                        color: ownerIsCustomer ? T.warning : T.textSubtle,
-                      }}>
-                        {ownerIsCustomer ? 'Admin' : 'Red Hat'}
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
-                        <TextInput
-                          id={`timeout-${entry.name}`}
-                          type="number"
-                          value={checkTimeouts[entry.name] ?? ''}
-                          onChange={(_e, v) => setCheckTimeouts(prev => ({ ...prev, [entry.name]: v }))}
-                          placeholder={String(entry.timeoutSeconds)}
-                          aria-label={`Timeout for ${entry.name}`}
-                          style={{ width: 60, textAlign: 'right' }}
-                        />
-                        <span style={{ fontSize: 11, color: T.textMuted }}>s</span>
-                      </div>
-                    </div>
-                    {isCheckExpanded && (
-                      <div style={{ padding: '0 8px 10px 64px', fontSize: 13, color: T.textSubtle, lineHeight: 1.6 }}>
-                        {entry.description || <em style={{ color: T.textMuted }}>No description available.</em>}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+        {catalog && (
+          <div style={{ border: `1px solid ${T.border}`, borderRadius: T.radiusSm, overflow: 'hidden' }}>
+            {/* Table header */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '28px 28px 1fr 110px 70px 90px',
+              gap: '0 8px',
+              padding: '6px 8px',
+              background: T.bgSecondary,
+              borderBottom: `1px solid ${T.border}`,
+              fontSize: 11, fontWeight: 600, color: T.textMuted,
+              textTransform: 'uppercase', letterSpacing: '0.05em',
+              alignItems: 'center',
+            }}>
+              <span />
+              <Checkbox
+                id="select-all"
+                isChecked={selectedCount === totalChecks}
+                onChange={(_e, checked) => toggleAll(checked)}
+                aria-label="Select all checks"
+              />
+              <span>Check</span>
+              <span>Phase</span>
+              <span style={{ textAlign: 'center' }}>Owner</span>
+              <span style={{ textAlign: 'right' }}>Timeout (s)</span>
             </div>
-          );
-        })()}
+
+            {/* Rows — sortedChecks computed before return, never empty when catalog is non-null */}
+            {sortedChecks.map((entry, idx) => {
+              const isCheckExpanded = expandedChecks.includes(entry.name);
+              const isSelected = selectedChecks.includes(entry.name);
+              const ownerIsCustomer = entry.owner === 'customer';
+              const phaseLabel = PHASE_LABELS[entry.checkPhase] ?? entry.checkPhase ?? '—';
+              return (
+                <div
+                  key={entry.name}
+                  style={{
+                    borderTop: idx === 0 ? undefined : `1px solid ${T.border}`,
+                    background: idx % 2 === 0 ? T.bgPrimary : T.bgSecondary,
+                    opacity: isSelected ? 1 : 0.45,
+                  }}
+                >
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: '28px 28px 1fr 110px 70px 90px',
+                    gap: '0 8px',
+                    padding: '7px 8px',
+                    alignItems: 'center',
+                  }}>
+                    <button
+                      type="button"
+                      onClick={() => toggleCheckExpand(entry.name)}
+                      aria-label={isCheckExpanded ? 'Collapse' : 'Expand'}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: T.textMuted, padding: 0, fontSize: 10, textAlign: 'center' }}
+                    >
+                      {isCheckExpanded ? '▼' : '▶'}
+                    </button>
+                    <Checkbox
+                      id={`check-${entry.name}`}
+                      isChecked={isSelected}
+                      onChange={(_e, checked) => toggleCheck(entry.name, checked)}
+                      aria-label={entry.name}
+                    />
+                    <span style={{ fontSize: 13, fontWeight: isSelected ? 500 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={entry.name}>
+                      {entry.name}
+                    </span>
+                    <span style={{ fontSize: 11, color: T.textMuted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {phaseLabel}
+                    </span>
+                    <span style={{
+                      textAlign: 'center', fontSize: 10, padding: '2px 4px', borderRadius: 10,
+                      background: ownerIsCustomer ? T.warningBg : T.dangerBg,
+                      color: ownerIsCustomer ? T.warning : T.textSubtle,
+                    }}>
+                      {ownerIsCustomer ? 'Admin' : 'Red Hat'}
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'flex-end' }}>
+                      <TextInput
+                        id={`timeout-${entry.name}`}
+                        type="number"
+                        value={checkTimeouts[entry.name] ?? ''}
+                        onChange={(_e, v) => setCheckTimeouts(prev => ({ ...prev, [entry.name]: v }))}
+                        placeholder={String(entry.timeoutSeconds)}
+                        aria-label={`Timeout for ${entry.name}`}
+                        style={{ width: 60, textAlign: 'right' }}
+                      />
+                      <span style={{ fontSize: 11, color: T.textMuted }}>s</span>
+                    </div>
+                  </div>
+                  {isCheckExpanded && (
+                    <div style={{ padding: '0 8px 10px 64px', fontSize: 13, color: T.textSubtle, lineHeight: 1.6 }}>
+                      {entry.description || <em style={{ color: T.textMuted }}>No description available.</em>}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* ── Actions ── */}
