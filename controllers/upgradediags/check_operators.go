@@ -15,9 +15,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const descInstalledOperatorMaxVersion = "Scans all OLM-managed ClusterServiceVersions for the olm.maxOpenShiftVersion annotation. Flags any operator whose declared maximum supported OCP version is less than the target upgrade version — these operators will block upgrade progress. Source: OHSS Case 5 (OHSS-53041: cluster-logging blocking 4.19 upgrade)."
+const descInstalledOperatorMaxVersion = "Scans all OLM-managed ClusterServiceVersions for the olm.maxOpenShiftVersion annotation. Flags any operator whose declared maximum supported OCP version is less than the target upgrade version — these operators will block upgrade progress. Also flags Subscriptions with Manual installPlanApproval that have a pending version update, since those require an admin to approve the InstallPlan before the operator can advance. Source: OHSS Case 5 (OHSS-53041: cluster-logging blocking 4.19 upgrade)."
 
 var csvListGVK = schema.GroupVersionKind{Group: "operators.coreos.com", Version: "v1alpha1", Kind: "ClusterServiceVersionList"}
+var subListGVK = schema.GroupVersionKind{Group: "operators.coreos.com", Version: "v1alpha1", Kind: "SubscriptionList"}
 
 type installedOperatorMaxVersionCheck struct{}
 
@@ -88,12 +89,46 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 		}
 	}
 
+	// Scan Subscriptions for Manual installPlanApproval with a pending version update.
+	// These require an admin to approve an InstallPlan before the operator can advance;
+	// if left unapproved the operator may fall behind and block upgrade convergence.
+	var manualPending []string
+	subList := &unstructured.UnstructuredList{}
+	subList.SetGroupVersionKind(subListGVK)
+	if err := deps.Client.List(ctx, subList, &client.ListOptions{}); err == nil {
+		for _, sub := range subList.Items {
+			approval, _, _ := unstructured.NestedString(sub.Object, "spec", "installPlanApproval")
+			if approval != "Manual" {
+				continue
+			}
+			installedCSV, _, _ := unstructured.NestedString(sub.Object, "status", "installedCSV")
+			currentCSV, _, _ := unstructured.NestedString(sub.Object, "status", "currentCSV")
+			if currentCSV != "" && currentCSV != installedCSV {
+				label := fmt.Sprintf("%s/%s: Manual approval — pending update from %s to %s",
+					sub.GetNamespace(), sub.GetName(), installedCSV, currentCSV)
+				manualPending = append(manualPending, label)
+				findings = append(findings, label)
+			} else {
+				findings = append(findings, fmt.Sprintf("%s/%s: Manual approval (no pending update, installedCSV=%s)",
+					sub.GetNamespace(), sub.GetName(), installedCSV))
+			}
+		}
+	}
+
 	if len(blocked) > 0 {
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d OLM operator(s) declare maxOpenShiftVersion < %s", len(blocked), deps.DesiredVersion),
 			Findings: Infos(findings),
 			Action:   "Update or remove the flagged operator(s) before upgrading. Check OperatorHub for a newer version that supports the target OCP release.",
+		}
+	}
+	if len(manualPending) > 0 {
+		return CheckOutput{
+			Result:   upgradev1alpha1.CheckResultWarning,
+			Summary:  fmt.Sprintf("%d operator Subscription(s) with Manual installPlanApproval have a pending version update", len(manualPending)),
+			Findings: Infos(findings),
+			Action:   "Review and approve the pending InstallPlan(s), or switch to Automatic installPlanApproval, before upgrading to avoid operator version lag.",
 		}
 	}
 	return CheckOutput{

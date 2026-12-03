@@ -3,6 +3,7 @@ package upgradediags
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -110,10 +111,26 @@ func (c *adminAcksCheck) Run(ctx context.Context, deps CheckDependencies, logger
 	// deps.DesiredVersion is always non-empty, so checking != "" is always true
 	// and incorrectly classifies z-stream upgrades as y-stream.
 	isYStream := true // conservative default
+	var cvAckFindings []string
 	cvClient := deps.CvClientBuilder.New(deps.Client)
 	if clusterVersion, err := cvClient.GetClusterVersion(); err == nil {
 		if currentVersion, err := cv.GetCurrentVersion(clusterVersion); err == nil {
 			isYStream = classifyUpgradeType(currentVersion, deps.DesiredVersion, deps.DesiredChannel) != "z-stream"
+		}
+		// Scan ClusterVersion conditions for admin-ack requirement messages.
+		// When CVO sets Upgradeable=False for missing acks, its message contains
+		// the specific ack key names (e.g. "ack-4.14-kube-1.28-...") that need to
+		// be set in the admin-acks ConfigMap — surface these so the admin knows
+		// exactly what to acknowledge.
+		for _, cond := range clusterVersion.Status.Conditions {
+			if cond.Type != configv1.OperatorUpgradeable || cond.Status != configv1.ConditionFalse {
+				continue
+			}
+			lowerReason := strings.ToLower(cond.Reason)
+			if strings.Contains(lowerReason, "ack") || strings.Contains(cond.Message, "ack-") ||
+				strings.Contains(strings.ToLower(cond.Message), "admin ack") {
+				cvAckFindings = append(cvAckFindings, fmt.Sprintf("Upgradeable=False [%s]: %s", cond.Reason, cond.Message))
+			}
 		}
 	}
 
@@ -127,10 +144,11 @@ func (c *adminAcksCheck) Run(ctx context.Context, deps CheckDependencies, logger
 				// check is the authoritative gate. This check surfaces the missing
 				// acks as advisory context so the admin knows what to fix, without
 				// pressuring them to set an ack just to clear a preflight result.
+				findings := append([]string{"ConfigMap openshift-config/admin-acks does not exist"}, cvAckFindings...)
 				return CheckOutput{
 					Result:   upgradev1alpha1.CheckResultWarning,
 					Summary:  "admin-acks ConfigMap not found — required acks may not be set for this y-stream upgrade",
-					Findings: Infos([]string{"ConfigMap openshift-config/admin-acks does not exist"}),
+					Findings: Infos(findings),
 					Action:   "If the UpgradeableCondition check is also failing, acknowledge the required upgrade gates. For ROSA, use `rosa upgrade cluster -c <cluster-id>`.",
 				}
 			}
@@ -153,16 +171,20 @@ func (c *adminAcksCheck) Run(ctx context.Context, deps CheckDependencies, logger
 		ackKeys = append(ackKeys, fmt.Sprintf("%s=%s", k, cm.Data[k]))
 	}
 	if isYStream && len(cm.Data) == 0 {
+		findings := append([]string{"ConfigMap openshift-config/admin-acks has no data entries"}, cvAckFindings...)
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  "admin-acks ConfigMap exists but has no entries — required acks may not be set for this y-stream upgrade",
-			Findings: Infos([]string{"ConfigMap openshift-config/admin-acks has no data entries"}),
+			Findings: Infos(findings),
 			Action:   "If the UpgradeableCondition check is also failing, acknowledge the required upgrade gates. For ROSA, use `rosa upgrade cluster -c <cluster-id>`.",
 		}
 	}
+	// Include any CV ack condition messages alongside the set ack keys so the admin
+	// can verify that all required acks are present (CM might be partially set).
+	allFindings := append(ackKeys, cvAckFindings...)
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  fmt.Sprintf("Admin acks present: %d entry/entries in openshift-config/admin-acks", len(ackKeys)),
-		Findings: Infos(ackKeys),
+		Findings: Infos(allFindings),
 	}
 }

@@ -330,6 +330,8 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
   const otherItems     = issueChecks.filter(c => !c.owner || (c.owner !== 'customer' && c.owner !== 'service-team'));
   const issueCount     = issueChecks.length;
   const hasErrors      = sorted.some(c => c.result === 'Error' || c.result === 'Failed');
+  const adminAcksResult = sorted.find(c => c.name === 'AdminAcks');
+  const needsAdminAck  = adminAcksResult && (adminAcksResult.result === 'Warning' || adminAcksResult.result === 'Failed');
 
   const labelStyle: React.CSSProperties = {
     fontSize: 11, fontWeight: 700, textTransform: 'uppercase',
@@ -392,6 +394,35 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
               {' '}— the version currently installed on this cluster.
               Upgrade-path checks are skipped; the remaining checks assess general cluster health.
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin ack banner — shown prominently when acks are missing for a y-stream upgrade */}
+      {needsAdminAck && adminAcksResult && (
+        <div style={{
+          padding: '12px 16px',
+          marginBottom: 16,
+          borderLeft: `4px solid ${T.warning}`,
+          background: T.warningBg,
+          borderRadius: T.radiusSm,
+          display: 'flex',
+          gap: 10,
+          alignItems: 'flex-start',
+        }}>
+          <span style={{ color: T.warning, fontWeight: 700, fontSize: 15, lineHeight: 1.4 }}>⚠</span>
+          <div>
+            <div style={{ fontWeight: 700, color: T.warning, fontSize: 13, marginBottom: 3 }}>
+              Admin acknowledgement required for upgrade
+            </div>
+            <div style={{ fontSize: 13, color: T.textSubtle, lineHeight: 1.5 }}>
+              {adminAcksResult.summary || 'Required admin acks are missing or incomplete for this y-stream upgrade.'}
+            </div>
+            {adminAcksResult.action && (
+              <div style={{ marginTop: 6, fontSize: 13, color: T.textSubtle }}>
+                {adminAcksResult.action}
+              </div>
+            )}
           </div>
         </div>
       )}

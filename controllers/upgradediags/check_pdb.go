@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	policyv1 "k8s.io/api/policy/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const (
@@ -44,7 +45,9 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 
 	masterInfraNames := map[string]string{}
 	for _, node := range nodeList.Items {
-		if _, ok := node.Labels["node-role.kubernetes.io/master"]; ok {
+		_, isMaster := node.Labels["node-role.kubernetes.io/master"]
+		_, isControlPlane := node.Labels["node-role.kubernetes.io/control-plane"]
+		if isMaster || isControlPlane {
 			masterInfraNames[node.Name] = "master"
 		} else if _, ok := node.Labels["node-role.kubernetes.io/infra"]; ok {
 			masterInfraNames[node.Name] = "infra"
@@ -249,14 +252,42 @@ func dsMatchesPDBSelector(ds appsv1.DaemonSet, pdb policyv1.PodDisruptionBudget)
 
 // --- PodDisruptionBudgetsDrainSafety ---
 
-// cpNamespaces are the namespaces hosting control-plane components whose PDBs
-// are managed by Red Hat. PDBs in these namespaces are classified as
-// OwnerServiceTeam so the right team is engaged when they block drain.
-var cpNamespaces = map[string]bool{
-	"openshift-etcd":                    true,
-	"openshift-kube-apiserver":          true,
-	"openshift-kube-controller-manager": true,
-	"openshift-kube-scheduler":          true,
+// NamespaceTier classifies a namespace by node affinity for upgrade impact.
+// The tier determines ownership and whether PDBForceDrainTimeout applies.
+type NamespaceTier string
+
+const (
+	// TierControlPlane: master/control-plane nodes. CVO manages upgrade sequencing;
+	// PDBForceDrainTimeout does NOT apply — these drains are CVO-controlled.
+	TierControlPlane NamespaceTier = "control-plane"
+	// TierPlatform: infra nodes hosting Red Hat day-2 platform workloads.
+	// PDBForceDrainTimeout applies. PDBs are Red Hat-owned.
+	TierPlatform NamespaceTier = "platform"
+	// TierCustomer: worker nodes. PDBForceDrainTimeout applies. PDBs are customer-owned.
+	TierCustomer NamespaceTier = "customer"
+)
+
+// nsTier maps well-known OpenShift namespaces to their node tier.
+// Namespaces not listed default to TierCustomer.
+var nsTier = map[string]NamespaceTier{
+	// Control-plane components: master nodes, CVO-managed upgrade sequencing.
+	"openshift-etcd":                    TierControlPlane,
+	"openshift-kube-apiserver":          TierControlPlane,
+	"openshift-kube-controller-manager": TierControlPlane,
+	"openshift-kube-scheduler":          TierControlPlane,
+	// Platform components: infra nodes, Red Hat day-2 workloads.
+	"openshift-monitoring":              TierPlatform,
+	"openshift-user-workload-monitoring": TierPlatform,
+	"openshift-ingress":                 TierPlatform,
+	"openshift-image-registry":          TierPlatform,
+	"openshift-logging":                 TierPlatform,
+}
+
+func namespaceTier(ns string) NamespaceTier {
+	if t, ok := nsTier[ns]; ok {
+		return t
+	}
+	return TierCustomer
 }
 
 type pdbDrainSafetyCheck struct{}
@@ -286,32 +317,41 @@ func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, l
 	var allStructured []upgradev1alpha1.StructuredFinding
 	hasServiceTeamBlocker := false
 
+	// PDBForceDrainTimeout in seconds; 0 means unset — use a conservative default for Case B analysis.
+	drainTimeoutS := int64(deps.PDBForceDrainTimeout) * 60
+	if drainTimeoutS == 0 {
+		drainTimeoutS = 1200 // 20 min conservative default
+	}
+
 	for _, pdb := range pdbList.Items {
 		key := fmt.Sprintf("%s/%s", pdb.Namespace, pdb.Name)
 		currentHealthy := pdb.Status.CurrentHealthy
 		desiredHealthy := pdb.Status.DesiredHealthy
 		allowed := pdb.Status.DisruptionsAllowed
-		isCP := cpNamespaces[pdb.Namespace]
+		tier := namespaceTier(pdb.Namespace)
+
+		owner := upgradev1alpha1.OwnerCustomer
+		ownerShort := "customer"
+		if tier == TierControlPlane || tier == TierPlatform {
+			owner = upgradev1alpha1.OwnerServiceTeam
+			ownerShort = "redhat"
+		}
 
 		uhepStr := describeUHEP(pdb.Spec.UnhealthyPodEvictionPolicy)
 
 		switch {
 		case allowed == 0 && currentHealthy > 0:
-			// MCS-252 cases 2 (CP) and 4 (customer): PDB is protecting live healthy pods —
-			// drain will stall until PDBForceDrainTimeout.
-			owner := upgradev1alpha1.OwnerCustomer
-			ownerShort := "customer"
-			if isCP {
-				owner = upgradev1alpha1.OwnerServiceTeam
-				ownerShort = "redhat"
+			// Case A — MCS-252: PDB is protecting live healthy pods; drain stalls until PDBForceDrainTimeout.
+			if owner == upgradev1alpha1.OwnerServiceTeam {
 				hasServiceTeamBlocker = true
 			}
-			msg := fmt.Sprintf("%s [owner=%s]: BLOCKING DRAIN — disruptionsAllowed=0 currentHealthy=%d desiredHealthy=%d %s",
-				key, ownerShort, currentHealthy, desiredHealthy, uhepStr)
+			msg := fmt.Sprintf("%s [tier=%s owner=%s]: BLOCKING DRAIN — disruptionsAllowed=0 currentHealthy=%d desiredHealthy=%d %s",
+				key, tier, ownerShort, currentHealthy, desiredHealthy, uhepStr)
 			sf := NewFinding(msg).
 				WithSeverity(upgradev1alpha1.FindingSeverityCritical).
 				WithOwner(owner).
 				WithPDB(pdb.Namespace, pdb.Name).
+				WithMetadata("tier", string(tier)).
 				WithMetadata("disruptionsAllowed", "0").
 				WithMetadata("currentHealthy", fmt.Sprintf("%d", currentHealthy)).
 				WithMetadata("desiredHealthy", fmt.Sprintf("%d", desiredHealthy)).
@@ -319,23 +359,55 @@ func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, l
 			blockingStructured = append(blockingStructured, sf)
 			allStructured = append(allStructured, sf)
 
+		case allowed == 1 && currentHealthy == desiredHealthy && desiredHealthy > 0:
+			// Case B — predictive cascade: evicting one pod immediately sets disruptionsAllowed=0.
+			// If that pod's terminationGracePeriodSeconds exceeds PDBForceDrainTimeout, drain stalls.
+			gracePeriodS, coveredPods := maxGracePeriodSeconds(ctx, deps.Client, pdb)
+			willCascade := gracePeriodS > drainTimeoutS
+			sev := upgradev1alpha1.FindingSeverityLow
+			riskNote := "within drain timeout"
+			if willCascade {
+				sev = upgradev1alpha1.FindingSeverityMedium
+				riskNote = fmt.Sprintf("terminationGracePeriodSeconds=%ds exceeds drainTimeout=%ds — cascade risk", gracePeriodS, drainTimeoutS)
+			}
+			msg := fmt.Sprintf("%s [tier=%s]: predictive cascade — disruptionsAllowed=1 currentHealthy=%d/%d coveredPods=%d %s %s",
+				key, tier, currentHealthy, desiredHealthy, coveredPods, riskNote, uhepStr)
+			sf := NewFinding(msg).
+				WithSeverity(sev).
+				WithOwner(owner).
+				WithPDB(pdb.Namespace, pdb.Name).
+				WithMetadata("tier", string(tier)).
+				WithMetadata("disruptionsAllowed", "1").
+				WithMetadata("currentHealthy", fmt.Sprintf("%d", currentHealthy)).
+				WithMetadata("desiredHealthy", fmt.Sprintf("%d", desiredHealthy)).
+				WithMetadata("terminationGracePeriodSeconds", fmt.Sprintf("%d", gracePeriodS)).
+				WithMetadata("pdbForceDrainTimeoutSeconds", fmt.Sprintf("%d", drainTimeoutS)).
+				WithMetadata("drainTimeoutRisk", riskNote).
+				Build()
+			if willCascade {
+				blockingStructured = append(blockingStructured, sf)
+			}
+			allStructured = append(allStructured, sf)
+
 		case allowed == 0 && currentHealthy == 0:
-			// MCS-252 case 1 (CP) and 3 (uninstalling): PDB blocks on paper but no healthy pods —
-			// safe to drain past this PDB.
+			// Case C — MCS-252: PDB blocks on paper but no healthy pods — safe to drain past.
 			msg := fmt.Sprintf("%s: disruptionsAllowed=0 currentHealthy=0 — safe (no pods to protect) %s", key, uhepStr)
 			sf := NewFinding(msg).
 				WithSeverity(upgradev1alpha1.FindingSeverityLow).
 				WithPDB(pdb.Namespace, pdb.Name).
+				WithMetadata("tier", string(tier)).
 				WithMetadata("disruptionsAllowed", "0").
 				WithMetadata("currentHealthy", "0").
 				Build()
 			allStructured = append(allStructured, sf)
 
 		default:
-			msg := fmt.Sprintf("%s: disruptionsAllowed=%d currentHealthy=%d desiredHealthy=%d %s — ok",
-				key, allowed, currentHealthy, desiredHealthy, uhepStr)
+			// Case D — safe.
+			msg := fmt.Sprintf("%s [tier=%s]: disruptionsAllowed=%d currentHealthy=%d desiredHealthy=%d %s — ok",
+				key, tier, allowed, currentHealthy, desiredHealthy, uhepStr)
 			sf := NewFinding(msg).
 				WithPDB(pdb.Namespace, pdb.Name).
+				WithMetadata("tier", string(tier)).
 				WithMetadata("disruptionsAllowed", fmt.Sprintf("%d", allowed)).
 				WithMetadata("currentHealthy", fmt.Sprintf("%d", currentHealthy)).
 				WithMetadata("desiredHealthy", fmt.Sprintf("%d", desiredHealthy)).
@@ -377,7 +449,7 @@ func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  fmt.Sprintf("%d PDB(s) will stall node drain (disruptionsAllowed=0, currentHealthy>0) or are structurally invalid", len(blockingStructured)),
 			Owner:    owner,
-			Action:   "MUO will wait up to PDBForceDrainTimeout minutes before force-draining. For admin PDBs: coordinate with the application owner to scale up pods or temporarily relax the PDB. For Red Hat PDBs: contact Red Hat support.",
+			Action:   "MUO will wait up to PDBForceDrainTimeout minutes before force-draining. For customer PDBs: coordinate with the application owner to scale up pods or relax the PDB. For Red Hat-tier PDBs (control-plane/platform): contact Red Hat support.",
 			Findings: allStructured,
 		}
 	}
@@ -387,5 +459,34 @@ func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, l
 		Summary:  fmt.Sprintf("All %d PDB(s) allow node drain (disruptionsAllowed>0 or currentHealthy=0)", len(pdbList.Items)),
 		Findings: allStructured,
 	}
+}
+
+// maxGracePeriodSeconds returns the maximum terminationGracePeriodSeconds across all pods
+// matched by the PDB's selector, and the count of matched pods.
+// Returns (0, 0) if the selector is nil, the pod list fails, or no pods match.
+func maxGracePeriodSeconds(ctx context.Context, c client.Client, pdb policyv1.PodDisruptionBudget) (int64, int) {
+	if pdb.Spec.Selector == nil {
+		return 0, 0
+	}
+	podList := &corev1.PodList{}
+	if err := c.List(ctx, podList, client.InNamespace(pdb.Namespace)); err != nil {
+		return 0, 0
+	}
+	var maxGrace int64
+	count := 0
+	for _, pod := range podList.Items {
+		if !podMatchesPDBSelector(pod, pdb) {
+			continue
+		}
+		count++
+		g := int64(30) // kubernetes default terminationGracePeriodSeconds
+		if pod.Spec.TerminationGracePeriodSeconds != nil {
+			g = *pod.Spec.TerminationGracePeriodSeconds
+		}
+		if g > maxGrace {
+			maxGrace = g
+		}
+	}
+	return maxGrace, count
 }
 
