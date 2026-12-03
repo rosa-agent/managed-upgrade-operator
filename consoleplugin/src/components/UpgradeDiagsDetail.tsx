@@ -301,10 +301,19 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
   const [expanded, setExpanded] = React.useState<Record<string, boolean>>({});
   const [sortKey, setSortKey]   = React.useState<SortKey>('phase');
   const [sortDir, setSortDir]   = React.useState<'asc' | 'desc'>('asc');
+  const [showRaw, setShowRaw]   = React.useState(false);
+  const [copied, setCopied]     = React.useState(false);
   const toggle = (name: string) => setExpanded(prev => ({ ...prev, [name]: !prev[name] }));
   const handleSort = (key: SortKey) => {
     if (key === sortKey) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
     else { setSortKey(key); setSortDir('asc'); }
+  };
+  const rawJson = React.useMemo(() => JSON.stringify(pfc, null, 2), [pfc]);
+  const handleCopy = () => {
+    navigator.clipboard.writeText(rawJson).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   };
 
   const description = pfc.metadata?.annotations?.[UPGRADEDIAGS_DESCRIPTION_ANNOTATION];
@@ -332,6 +341,12 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
   const hasErrors      = sorted.some(c => c.result === 'Error' || c.result === 'Failed');
   const adminAcksResult = sorted.find(c => c.name === 'AdminAcks');
   const needsAdminAck  = adminAcksResult && (adminAcksResult.result === 'Warning' || adminAcksResult.result === 'Failed');
+
+  // Invalid target version: either UpgradeTarget check failed (version not in graph)
+  const targetVersionInvalid = sorted.some(
+    c => (c.name === 'UpgradeTarget' || c.name === 'UpgradeTargetExtended') && c.result === 'Failed'
+  );
+  const targetVersionCheck = sorted.find(c => c.name === 'UpgradeTargetExtended') ?? sorted.find(c => c.name === 'UpgradeTarget');
 
   const labelStyle: React.CSSProperties = {
     fontSize: 11, fontWeight: 700, textTransform: 'uppercase',
@@ -370,6 +385,33 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
 
   return (
     <div style={{ padding: '16px 20px' }}>
+
+      {/* Invalid target version banner — shown when UpgradeTarget check failed */}
+      {targetVersionInvalid && (
+        <div style={{
+          padding: '12px 16px',
+          marginBottom: 16,
+          borderLeft: `4px solid ${T.danger}`,
+          background: T.dangerBg,
+          borderRadius: T.radiusSm,
+          display: 'flex',
+          gap: 10,
+          alignItems: 'flex-start',
+        }}>
+          <span style={{ color: T.danger, fontWeight: 700, fontSize: 15, lineHeight: 1.4 }}>✕</span>
+          <div>
+            <div style={{ fontWeight: 700, color: T.danger, fontSize: 13, marginBottom: 3 }}>
+              Target version {pfc.spec.desired.version} is not a valid upgrade path from this cluster
+            </div>
+            <div style={{ fontSize: 13, color: T.textSubtle, lineHeight: 1.5 }}>
+              {targetVersionCheck?.summary ?? 'This version was not found in the Cincinnati update graph or CVO cache.'}
+            </div>
+            <div style={{ marginTop: 5, fontSize: 12, color: T.textSubtle, fontStyle: 'italic' }}>
+              Health check results below (including MUOUpgradeGate) reflect current cluster state only — they do not confirm this upgrade can proceed. MUOUpgradeGate tests cluster health, not version graph validity; a passing result here is not meaningful until a valid target version is selected.
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Current-version notice — shown when diagnostics target the installed cluster version */}
       {targetMatchesCurrent && (
@@ -448,6 +490,7 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
         background: T.bgSecondary,
         border: `1px solid ${T.border}`,
         borderRadius: T.radiusMd,
+        position: 'relative' as const,
       }}>
         {metaItems.map(({ label, value }) => (
           <div key={label}>
@@ -455,6 +498,19 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
             <div style={{ fontSize: 14 }}>{value}</div>
           </div>
         ))}
+        {/* Raw view toggle — top-right of metadata card */}
+        <div style={{ position: 'absolute' as const, top: 10, right: 12 }}>
+          <button
+            onClick={() => setShowRaw(r => !r)}
+            style={{
+              background: 'none', border: `1px solid ${T.border}`, borderRadius: T.radiusSm,
+              cursor: 'pointer', padding: '3px 10px', fontSize: 11, fontWeight: 600,
+              color: T.textSubtle, letterSpacing: '0.03em',
+            }}
+          >
+            {showRaw ? 'Hide raw' : 'View raw'}
+          </button>
+        </div>
       </div>
 
       {/* Individual checks table */}
@@ -585,6 +641,61 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
         </div>
       ) : (
         <div style={{ color: T.textMuted, fontSize: 13 }}>Checks have not started yet.</div>
+      )}
+
+      {/* Raw JSON panel */}
+      {showRaw && (
+        <div style={{
+          marginTop: 20,
+          border: `1px solid ${T.border}`,
+          borderRadius: T.radiusMd,
+          overflow: 'hidden',
+        }}>
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            padding: '8px 14px',
+            background: T.bgSecondary,
+            borderBottom: `1px solid ${T.border}`,
+          }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: T.textSubtle, letterSpacing: '0.05em', textTransform: 'uppercase' as const }}>
+              Raw JSON — UpgradeDiagsCheck CR
+            </span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                onClick={handleCopy}
+                style={{
+                  background: 'none', border: `1px solid ${T.border}`, borderRadius: T.radiusSm,
+                  cursor: 'pointer', padding: '3px 10px', fontSize: 11, fontWeight: 600,
+                  color: copied ? T.success : T.textSubtle,
+                }}
+              >
+                {copied ? '✓ Copied' : 'Copy'}
+              </button>
+              <button
+                onClick={() => setShowRaw(false)}
+                style={{
+                  background: 'none', border: `1px solid ${T.border}`, borderRadius: T.radiusSm,
+                  cursor: 'pointer', padding: '3px 10px', fontSize: 11, fontWeight: 600,
+                  color: T.textSubtle,
+                }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+          <pre style={{
+            margin: 0, padding: '12px 16px',
+            fontSize: 11, fontFamily: 'monospace',
+            overflowX: 'auto', overflowY: 'auto',
+            maxHeight: 500,
+            background: 'var(--pf-t--global--background--color--primary--default)',
+            color: 'var(--pf-t--global--color--text--regular)',
+            lineHeight: 1.5,
+            whiteSpace: 'pre',
+          }}>
+            {rawJson}
+          </pre>
+        </div>
       )}
     </div>
   );

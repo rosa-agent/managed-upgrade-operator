@@ -16,6 +16,9 @@ const descMUOUpgradeGate = "Runs the exact MUO pre-upgrade health check sequence
 	"using the actual upgrade config parameters from this diagnostics request. " +
 	"Answers: would MUO block or delay starting this upgrade right now? " +
 	"Use the Extended variants of each check for per-resource details. " +
+	"Important: this check tests pre-upgrade cluster health only — it does NOT validate whether " +
+	"the target version exists or is reachable from the cluster's current version. " +
+	"See UpgradeTarget and UpgradeTargetExtended for version graph validation. " +
 	"Note: calling these functions emits MUO healthcheck metrics under the name " +
 	"'upgrade-diags-preflight'; this is a known side effect pending a future refactor."
 
