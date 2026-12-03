@@ -27,6 +27,9 @@ type CheckDependencies struct {
 	DesiredVersion string
 	// DesiredChannel is the target upgrade channel from the CR spec.
 	DesiredChannel string
+	// PDBForceDrainTimeout is the node drain grace period (minutes) from the CR spec.
+	// Zero means the spec did not set it; the upgrade runner applies its own default.
+	PDBForceDrainTimeout int32
 }
 
 // CheckOutput is returned by DiagnosticsCheck.Run.

@@ -9,6 +9,8 @@ package upgradediags
 // The framework (runCheck) handles timeout, panic recovery, timing, Description,
 // and Owner injection automatically.
 var registeredChecks = []DiagnosticsCheck{
+	// ---- MUO upgrade gate (runs the exact MUO pre-upgrade health check sequence) ----
+	&muoUpgradeGateCheck{},
 	// ---- Upgrade eligibility ----
 	&clusterVersionCheck{},
 	&upgradeTargetCheck{},
@@ -17,20 +19,15 @@ var registeredChecks = []DiagnosticsCheck{
 	&upgradeableConditionCheck{},
 	&adminAcksCheck{},
 	&pullSecretCheck{},
-	// ---- Cluster health gates ----
-	&clusterOperatorsCheck{},
+	// ---- Cluster health (extended direct checks; MUOUpgradeGate covers the MUO gate view) ----
 	&clusterOperatorsExtendedCheck{},
-	&criticalAlertsCheck{},
 	&criticalAlertsExtendedCheck{},
 	// ---- Node readiness ----
 	&workerNodeReadinessCheck{},
-	&manuallyCordonedNodesCheck{},
 	&manuallyCordonedNodesExtendedCheck{},
-	&nodeTaintsCheck{},
 	&nodeTaintsExtendedCheck{},
 	&pendingCSRsCheck{},
 	// ---- Workload / drain blockers ----
-	&podDisruptionBudgetsCheck{},
 	&pdbMasterInfraExtendedCheck{},
 	&pdbDrainSafetyCheck{},
 	&stuckDrainingNodesCheck{},

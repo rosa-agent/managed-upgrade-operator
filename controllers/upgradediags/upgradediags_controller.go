@@ -232,6 +232,7 @@ func (r *ReconcileUpgradeDiagsCheck) runChecks(
 		OcmClientBuilder:     r.OcmClientBuilder,
 		DesiredVersion:       instance.Spec.Desired.Version,
 		DesiredChannel:       instance.Spec.Desired.Channel,
+		PDBForceDrainTimeout: instance.Spec.PDBForceDrainTimeout,
 	}
 	allowlist := instance.Spec.Checks
 	skiplist  := instance.Spec.ChecksToSkip

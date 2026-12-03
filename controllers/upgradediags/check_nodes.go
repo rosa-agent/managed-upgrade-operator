@@ -7,68 +7,15 @@ import (
 
 	"github.com/go-logr/logr"
 	upgradev1alpha1 "github.com/openshift/managed-upgrade-operator/api/v1alpha1"
-	"github.com/openshift/managed-upgrade-operator/pkg/upgraders"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 const (
-	descNodeHealth         = "Checks for manually cordoned worker nodes and nodes with memory, disk, or PID pressure taints that would block scheduling, using the same checks MUO runs before starting an upgrade."
 	descNodeHealthExtended = "In-depth node health analysis. Shows all worker nodes that are cordoned or have memory, disk, or PID pressure conditions that could block workload scheduling."
 	descWorkerNodeReady    = "Lists worker nodes that are not in Ready state or are SchedulingDisabled (excluding MUO-managed cordon). Unready workers with ClusterOperators that require compute can block upgrade convergence. Source: OHSS Case 10 (EOL/unready worker pools)."
 )
-
-type manuallyCordonedNodesCheck struct{}
-
-func (c *manuallyCordonedNodesCheck) Name() string                 { return "ManuallyCordonedNodes" }
-func (c *manuallyCordonedNodesCheck) Description() string           { return descNodeHealth }
-func (c *manuallyCordonedNodesCheck) DefaultTimeout() time.Duration { return 0 }
-func (c *manuallyCordonedNodesCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
-	return upgradev1alpha1.OwnerCustomer
-}
-func (c *manuallyCordonedNodesCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
-func (c *manuallyCordonedNodesCheck) Labels() map[string]string             { return map[string]string{"category": "general-health"} }
-func (c *manuallyCordonedNodesCheck) IsBlocking() bool                      { return true }
-
-func (c *manuallyCordonedNodesCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
-	metricsClient, err := deps.MetricsClientBuilder.NewClient(deps.Client)
-	if err != nil {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("failed to create metrics client: %v", err),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if node status cannot be determined.",
-		}
-	}
-	findings := []string{"Uses MUO's upgrade validation logic (upgraders.ManuallyCordonedNodes)"}
-	fakeUC := createFakeUpgradeConfig("4.15.0")
-	cordonedNodes, err := upgraders.ManuallyCordonedNodes(metricsClient, deps.Machinery, deps.Client, fakeUC, logger, "")
-	if err != nil && len(cordonedNodes) == 0 {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("unable to check cordoned nodes: %v", err),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if node status cannot be determined.",
-		}
-	}
-	if len(cordonedNodes) > 0 {
-		for _, node := range cordonedNodes {
-			findings = append(findings, fmt.Sprintf("cordoned worker node: %s", node))
-		}
-		return CheckOutput{
-			Result:   upgradev1alpha1.CheckFailed,
-			Summary:  fmt.Sprintf("Upgrade validation failed: %d manually cordoned worker node(s)", len(cordonedNodes)),
-			Findings: Infos(findings),
-			Action:   "Uncordon the listed nodes before upgrading: `oc adm uncordon <node-name>`",
-		}
-	}
-	return CheckOutput{
-		Result:   upgradev1alpha1.CheckPassed,
-		Summary:  "Upgrade validation passed: no manually cordoned nodes",
-		Findings: Infos(findings),
-	}
-}
 
 type manuallyCordonedNodesExtendedCheck struct{}
 
@@ -181,57 +128,6 @@ func (c *workerNodeReadinessCheck) Run(ctx context.Context, deps CheckDependenci
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  fmt.Sprintf("All %d worker node(s) are Ready", len(nodes.Items)),
-		Findings: Infos(findings),
-	}
-}
-
-type nodeTaintsCheck struct{}
-
-func (c *nodeTaintsCheck) Name() string                 { return "NodeUnschedulableTaints" }
-func (c *nodeTaintsCheck) Description() string           { return descNodeHealth }
-func (c *nodeTaintsCheck) DefaultTimeout() time.Duration { return 0 }
-func (c *nodeTaintsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
-	return upgradev1alpha1.OwnerCustomer
-}
-func (c *nodeTaintsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
-func (c *nodeTaintsCheck) Labels() map[string]string             { return map[string]string{"category": "general-health"} }
-func (c *nodeTaintsCheck) IsBlocking() bool                      { return true }
-
-func (c *nodeTaintsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
-	metricsClient, err := deps.MetricsClientBuilder.NewClient(deps.Client)
-	if err != nil {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("failed to create metrics client: %v", err),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if node taint status cannot be determined.",
-		}
-	}
-	findings := []string{"Uses MUO's upgrade validation logic (upgraders.NodeUnschedulableTaints)"}
-	fakeUC := createFakeUpgradeConfig("4.15.0")
-	taintedNodes, err := upgraders.NodeUnschedulableTaints(metricsClient, deps.Machinery, deps.Client, fakeUC, logger, "")
-	if err != nil && len(taintedNodes) == 0 {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("unable to check node taints: %v", err),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if node taint status cannot be determined.",
-		}
-	}
-	if len(taintedNodes) > 0 {
-		for _, node := range taintedNodes {
-			findings = append(findings, fmt.Sprintf("node with pressure taint: %s", node))
-		}
-		return CheckOutput{
-			Result:   upgradev1alpha1.CheckFailed,
-			Summary:  fmt.Sprintf("Upgrade validation failed: %d node(s) with pressure taints", len(taintedNodes)),
-			Findings: Infos(findings),
-			Action:   "Remove or adjust the unschedulable taints on the listed nodes before upgrading.",
-		}
-	}
-	return CheckOutput{
-		Result:   upgradev1alpha1.CheckPassed,
-		Summary:  "Upgrade validation passed: no pressure taints detected",
 		Findings: Infos(findings),
 	}
 }

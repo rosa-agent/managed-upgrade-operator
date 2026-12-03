@@ -9,57 +9,11 @@ import (
 	"github.com/go-logr/logr"
 	configv1 "github.com/openshift/api/config/v1"
 	upgradev1alpha1 "github.com/openshift/managed-upgrade-operator/api/v1alpha1"
-	"github.com/openshift/managed-upgrade-operator/pkg/upgraders"
 )
 
 const (
-	descClusterOperators         = "Validates that no cluster operators are degraded, using the same check MUO runs before starting an upgrade. Checks operator status via Prometheus metrics."
 	descClusterOperatorsExtended = "Comprehensive cluster operator health check. Lists all operators with available/degraded conditions and detailed status messages."
 )
-
-type clusterOperatorsCheck struct{}
-
-func (c *clusterOperatorsCheck) Name() string                 { return "ClusterOperators" }
-func (c *clusterOperatorsCheck) Description() string           { return descClusterOperators }
-func (c *clusterOperatorsCheck) DefaultTimeout() time.Duration { return 0 }
-func (c *clusterOperatorsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
-	return upgradev1alpha1.OwnerCustomer
-}
-func (c *clusterOperatorsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseOperators }
-func (c *clusterOperatorsCheck) Labels() map[string]string { return map[string]string{"category": "general-health"} }
-func (c *clusterOperatorsCheck) IsBlocking() bool                    { return true }
-
-func (c *clusterOperatorsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
-	metricsClient, err := deps.MetricsClientBuilder.NewClient(deps.Client)
-	if err != nil {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("failed to create metrics client: %v", err),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if cluster operator status cannot be determined.",
-		}
-	}
-	findings := []string{"Uses MUO's upgrade validation logic (upgraders.ClusterOperators)"}
-	fakeUC := createFakeUpgradeConfig("4.15.0")
-	passed, err := upgraders.ClusterOperators(metricsClient, deps.CvClientBuilder.New(deps.Client), fakeUC, logger, "")
-	if err != nil || !passed {
-		msg := "degraded operators detected"
-		if err != nil {
-			msg = err.Error()
-		}
-		return CheckOutput{
-			Result:   upgradev1alpha1.CheckFailed,
-			Summary:  fmt.Sprintf("Upgrade validation failed: %s", msg),
-			Findings: Infos(findings),
-			Action:   "Investigate degraded cluster operators: `oc get co`. Check pod logs in the affected operator namespace.",
-		}
-	}
-	return CheckOutput{
-		Result:   upgradev1alpha1.CheckPassed,
-		Summary:  "Upgrade validation passed: no degraded operators detected",
-		Findings: Infos(findings),
-	}
-}
 
 type clusterOperatorsExtendedCheck struct{}
 

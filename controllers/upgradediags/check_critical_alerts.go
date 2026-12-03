@@ -9,63 +9,14 @@ import (
 
 	"github.com/go-logr/logr"
 	upgradev1alpha1 "github.com/openshift/managed-upgrade-operator/api/v1alpha1"
-	"github.com/openshift/managed-upgrade-operator/pkg/upgraders"
 )
 
 const (
-	descCriticalAlerts = "Runs the same critical alert gate MUO uses before starting an upgrade. " +
-		"Reports whether any blocking critical alerts are currently firing. " +
-		"See CriticalAlertsExtended for the complete list of all firing critical alerts with namespace context."
-
 	descCriticalAlertsExtended = "Comprehensive scan for all critical alerts currently firing across core " +
 		"OpenShift namespaces (openshift-*, kube-*, default). The findings list every alert found at time of " +
 		"check — it is not a fixed allowlist. A short findings list means few alerts are firing, not that " +
 		"only those specific alerts were checked. This check does not apply MUO's internal alert suppression rules."
 )
-
-type criticalAlertsCheck struct{}
-
-func (c *criticalAlertsCheck) Name() string                 { return "CriticalAlerts" }
-func (c *criticalAlertsCheck) Description() string           { return descCriticalAlerts }
-func (c *criticalAlertsCheck) DefaultTimeout() time.Duration { return 0 }
-func (c *criticalAlertsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
-	return upgradev1alpha1.OwnerCustomer
-}
-func (c *criticalAlertsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhasePreChecks }
-func (c *criticalAlertsCheck) Labels() map[string]string { return map[string]string{"category": "general-health"} }
-func (c *criticalAlertsCheck) IsBlocking() bool                        { return true }
-
-func (c *criticalAlertsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
-	metricsClient, err := deps.MetricsClientBuilder.NewClient(deps.Client)
-	if err != nil {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("failed to create metrics client: %v", err),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if Prometheus metrics cannot be queried.",
-		}
-	}
-	fakeUC := createFakeUpgradeConfig("4.15.0")
-	passed, err := upgraders.CriticalAlertsDefault(metricsClient, fakeUC, logger, "")
-	if err != nil || !passed {
-		msg := "critical alerts firing"
-		if err != nil {
-			msg = err.Error()
-		}
-		return CheckOutput{
-			Result:  upgradev1alpha1.CheckFailed,
-			Summary: fmt.Sprintf("Upgrade validation failed: %s", msg),
-			Findings: Infos([]string{
-				"Review CriticalAlertsExtended for the full list of firing alerts with namespace context.",
-			}),
-			Action: "Resolve the firing critical alerts before attempting an upgrade.",
-		}
-	}
-	return CheckOutput{
-		Result:  upgradev1alpha1.CheckPassed,
-		Summary: "Upgrade validation passed: no critical alerts firing",
-	}
-}
 
 type criticalAlertsExtendedCheck struct{}
 

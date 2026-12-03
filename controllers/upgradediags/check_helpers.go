@@ -193,13 +193,23 @@ func skippedResult(check DiagnosticsCheck, timeout time.Duration) upgradev1alpha
 	}
 }
 
-func createFakeUpgradeConfig(targetVersion string) *upgradev1alpha1.UpgradeConfig {
+// upgradeConfigFromDeps builds an UpgradeConfig from the diags request's actual spec
+// values so wrapped upgrader functions receive real version/channel/timeout data.
+// The CR name "upgrade-diags-preflight" is distinct from real upgrade CR names so
+// any metric side effects from the wrapped functions are filterable.
+// NOTE: These functions emit Prometheus metrics as a side effect; a future follow-up
+// should add a no-emit option so diagnostics runs do not pollute operational metrics.
+func upgradeConfigFromDeps(deps CheckDependencies) *upgradev1alpha1.UpgradeConfig {
+	version := deps.DesiredVersion
 	return &upgradev1alpha1.UpgradeConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "preflight-check"},
-		Spec:       upgradev1alpha1.UpgradeConfigSpec{Desired: upgradev1alpha1.Update{Version: targetVersion}},
+		ObjectMeta: metav1.ObjectMeta{Name: "upgrade-diags-preflight"},
+		Spec: upgradev1alpha1.UpgradeConfigSpec{
+			Desired:              upgradev1alpha1.Update{Version: version, Channel: deps.DesiredChannel},
+			PDBForceDrainTimeout: deps.PDBForceDrainTimeout,
+		},
 		Status: upgradev1alpha1.UpgradeConfigStatus{
 			History: upgradev1alpha1.UpgradeHistories{
-				{Version: targetVersion, Phase: upgradev1alpha1.UpgradePhaseNew},
+				{Version: version, Phase: upgradev1alpha1.UpgradePhaseNew},
 			},
 		},
 	}

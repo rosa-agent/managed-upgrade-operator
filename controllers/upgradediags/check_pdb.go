@@ -3,11 +3,11 @@ package upgradediags
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
 	upgradev1alpha1 "github.com/openshift/managed-upgrade-operator/api/v1alpha1"
-	"github.com/openshift/managed-upgrade-operator/pkg/upgraders"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	policyv1 "k8s.io/api/policy/v1"
@@ -15,74 +15,9 @@ import (
 )
 
 const (
-	descPodDisruptionBudgets = "Checks for PDBs that block node drains, using the same HealthCheckPDB function MUO calls during upgrades. Combines direct PDB inspection with DVO metrics."
-	descPDBMasterInfra       = "Identifies PodDisruptionBudgets that could block master or infra node drain during an upgrade. Scans two sources: (1) pods currently running on master/infra nodes, and (2) DaemonSet pod templates that tolerate master/infra taints and will always be present on those nodes. Only flags PDBs that are restrictive (MaxUnavailable=0 or MinAvailable=100%) and are confirmed to cover workloads on those nodes."
-	descPDBDrainSafety       = "Surfaces per-PDB status.currentHealthy, status.desiredHealthy, and status.disruptionsAllowed to identify PDBs that will block node drain during upgrade. Applies the MCS-252 four-case safety predicate: a PDB with disruptionsAllowed=0 and currentHealthy>0 will stall drain until PDBForceDrainTimeout expires; a PDB with currentHealthy=0 is protecting no pods and is safe to bypass. Control-plane PDBs (openshift-etcd, openshift-kube-apiserver, etc.) are classified as Red Hat-owned; all others are customer-owned. Source: MCS-252/253 (control-plane drain safety) and ROSAENG-66714."
+	descPDBMasterInfra = "Identifies PodDisruptionBudgets that could block master or infra node drain during an upgrade. Scans two sources: (1) pods currently running on master/infra nodes, and (2) DaemonSet pod templates that tolerate master/infra taints and will always be present on those nodes. Only flags PDBs that are restrictive (MaxUnavailable=0 or MinAvailable=100%) and are confirmed to cover workloads on those nodes."
+	descPDBDrainSafety = "Surfaces per-PDB status.currentHealthy, status.desiredHealthy, and status.disruptionsAllowed to identify PDBs that will block node drain during upgrade. Applies the MCS-252 four-case safety predicate: a PDB with disruptionsAllowed=0 and currentHealthy>0 will stall drain until PDBForceDrainTimeout expires; a PDB with currentHealthy=0 is protecting no pods and is safe to bypass. Also scans DVO metrics for structurally invalid PDB configurations that DVO has flagged. Control-plane PDBs (openshift-etcd, openshift-kube-apiserver, etc.) are classified as Red Hat-owned; all others are customer-owned. Source: MCS-252/253 (control-plane drain safety) and ROSAENG-66714."
 )
-
-type podDisruptionBudgetsCheck struct{}
-
-func (c *podDisruptionBudgetsCheck) Name() string                 { return "PodDisruptionBudgets" }
-func (c *podDisruptionBudgetsCheck) Description() string           { return descPodDisruptionBudgets }
-func (c *podDisruptionBudgetsCheck) DefaultTimeout() time.Duration { return 60 * time.Second }
-func (c *podDisruptionBudgetsCheck) DefaultOwner() upgradev1alpha1.CheckOwner {
-	return upgradev1alpha1.OwnerCustomer
-}
-func (c *podDisruptionBudgetsCheck) CheckPhase() upgradev1alpha1.CheckPhase { return upgradev1alpha1.CheckPhaseWorkerUpgrade }
-func (c *podDisruptionBudgetsCheck) Labels() map[string]string             { return map[string]string{"category": "upgrade-specific"} }
-func (c *podDisruptionBudgetsCheck) IsBlocking() bool                      { return true }
-
-func (c *podDisruptionBudgetsCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
-	if deps.DvoClientBuilder == nil {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  "DvoClientBuilder is not configured",
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support — the DVO client is missing from the operator configuration.",
-		}
-	}
-	if ctx.Err() != nil {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("context done before check could start: %v", ctx.Err()),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if the PDB check consistently times out.",
-		}
-	}
-	metricsClient, err := deps.MetricsClientBuilder.NewClient(deps.Client)
-	if err != nil {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("unable to build metrics client: %v", err),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if Prometheus cannot be reached.",
-		}
-	}
-	findings := []string{"Uses MUO's upgrade validation logic (upgraders.HealthCheckPDB)"}
-	fakeUC := createFakeUpgradeConfig("4.15.0")
-	_, passed, err := upgraders.HealthCheckPDB(metricsClient, deps.Client, deps.DvoClientBuilder, fakeUC, logger, fakeUC.Spec.Desired.Version)
-	if err != nil {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("PodDisruptionBudget check failed: %v", err),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if the PDB check fails to execute.",
-		}
-	}
-	if !passed {
-		return CheckOutput{
-			Result:   upgradev1alpha1.CheckFailed,
-			Summary:  "Upgrade validation failed: blocking PDBs or invalid PDB configuration detected",
-			Findings: Infos(findings),
-			Action:   "Adjust PodDisruptionBudgets in openshift-* namespaces to allow at least one pod to be unavailable during node drains (MaxUnavailable≥1 or MinAvailable<100%).",
-		}
-	}
-	return CheckOutput{
-		Result:   upgradev1alpha1.CheckPassed,
-		Summary:  "Upgrade validation passed: no blocking PDBs",
-		Findings: Infos(findings),
-	}
-}
 
 type pdbMasterInfraExtendedCheck struct{}
 
@@ -409,23 +344,48 @@ func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, l
 		}
 	}
 
+	// DVO metric scan — surfaces structurally invalid PDB configurations flagged by the
+	// Deployment Validation Operator (the same source HealthCheckPDB used previously).
+	// Run after the per-PDB loop so DVO findings appear alongside status-based findings.
+	if deps.DvoClientBuilder != nil {
+		if dvoClient, err := deps.DvoClientBuilder.New(deps.Client); err == nil {
+			if dvoMetrics, err := dvoClient.GetMetrics(); err == nil {
+				for _, m := range dvoMetrics {
+					ms := string(m)
+					if strings.Contains(ms, "deployment_validation_operator_pdb_min_available") ||
+						strings.Contains(ms, "deployment_validation_operator_pdb_max_available") {
+						sf := NewFinding("DVO flagged a structurally invalid PDB configuration (pdb_min_available or pdb_max_available metric active)").
+							WithSeverity(upgradev1alpha1.FindingSeverityHigh).
+							WithOwner(upgradev1alpha1.OwnerCustomer).
+							WithMetadata("source", "dvo").
+							Build()
+						blockingStructured = append(blockingStructured, sf)
+						allStructured = append(allStructured, sf)
+						break
+					}
+				}
+			}
+		}
+	}
+
 	if len(blockingStructured) > 0 {
 		owner := upgradev1alpha1.OwnerCustomer
 		if hasServiceTeamBlocker {
 			owner = upgradev1alpha1.OwnerServiceTeam
 		}
 		return CheckOutput{
-			Result:             upgradev1alpha1.CheckResultWarning,
-			Summary:            fmt.Sprintf("%d PDB(s) will stall node drain (disruptionsAllowed=0, currentHealthy>0)", len(blockingStructured)),
-			Owner:              owner,
-			Action:             "MUO will wait up to PDBForceDrainTimeout minutes before force-draining. For admin PDBs: coordinate with the application owner to scale up pods or temporarily relax the PDB. For Red Hat PDBs: contact Red Hat support.",
+			Result:   upgradev1alpha1.CheckResultWarning,
+			Summary:  fmt.Sprintf("%d PDB(s) will stall node drain (disruptionsAllowed=0, currentHealthy>0) or are structurally invalid", len(blockingStructured)),
+			Owner:    owner,
+			Action:   "MUO will wait up to PDBForceDrainTimeout minutes before force-draining. For admin PDBs: coordinate with the application owner to scale up pods or temporarily relax the PDB. For Red Hat PDBs: contact Red Hat support.",
 			Findings: allStructured,
 		}
 	}
 
 	return CheckOutput{
-		Result:             upgradev1alpha1.CheckPassed,
-		Summary:            fmt.Sprintf("All %d PDB(s) allow node drain (disruptionsAllowed>0 or currentHealthy=0)", len(pdbList.Items)),
+		Result:   upgradev1alpha1.CheckPassed,
+		Summary:  fmt.Sprintf("All %d PDB(s) allow node drain (disruptionsAllowed>0 or currentHealthy=0)", len(pdbList.Items)),
 		Findings: allStructured,
 	}
 }
+
