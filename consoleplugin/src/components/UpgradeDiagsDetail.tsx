@@ -480,6 +480,20 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
         />
       )}
 
+      {/* Toolbar row: raw view toggle aligned right, above the metadata card */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
+        <button
+          onClick={() => setShowRaw(r => !r)}
+          style={{
+            background: 'none', border: `1px solid ${T.border}`, borderRadius: T.radiusSm,
+            cursor: 'pointer', padding: '4px 12px', fontSize: 11, fontWeight: 600,
+            color: T.textSubtle, letterSpacing: '0.03em',
+          }}
+        >
+          {showRaw ? 'Hide raw' : 'View raw'}
+        </button>
+      </div>
+
       {/* Metadata two-column grid */}
       <div style={{
         display: 'grid',
@@ -490,7 +504,6 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
         background: T.bgSecondary,
         border: `1px solid ${T.border}`,
         borderRadius: T.radiusMd,
-        position: 'relative' as const,
       }}>
         {metaItems.map(({ label, value }) => (
           <div key={label}>
@@ -498,19 +511,6 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
             <div style={{ fontSize: 14 }}>{value}</div>
           </div>
         ))}
-        {/* Raw view toggle — top-right of metadata card */}
-        <div style={{ position: 'absolute' as const, top: 10, right: 12 }}>
-          <button
-            onClick={() => setShowRaw(r => !r)}
-            style={{
-              background: 'none', border: `1px solid ${T.border}`, borderRadius: T.radiusSm,
-              cursor: 'pointer', padding: '3px 10px', fontSize: 11, fontWeight: 600,
-              color: T.textSubtle, letterSpacing: '0.03em',
-            }}
-          >
-            {showRaw ? 'Hide raw' : 'View raw'}
-          </button>
-        </div>
       </div>
 
       {/* Individual checks table */}
