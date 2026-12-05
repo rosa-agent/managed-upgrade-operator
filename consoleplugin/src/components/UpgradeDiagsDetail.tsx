@@ -480,20 +480,6 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
         />
       )}
 
-      {/* Toolbar row: raw view toggle aligned right, above the metadata card */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
-        <button
-          onClick={() => setShowRaw(r => !r)}
-          style={{
-            background: 'none', border: `1px solid ${T.border}`, borderRadius: T.radiusSm,
-            cursor: 'pointer', padding: '4px 12px', fontSize: 11, fontWeight: 600,
-            color: T.textSubtle, letterSpacing: '0.03em',
-          }}
-        >
-          {showRaw ? 'Hide raw' : 'View raw'}
-        </button>
-      </div>
-
       {/* Metadata two-column grid */}
       <div style={{
         display: 'grid',
@@ -643,46 +629,54 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
         <div style={{ color: T.textMuted, fontSize: 13 }}>Checks have not started yet.</div>
       )}
 
-      {/* Raw JSON panel */}
-      {showRaw && (
-        <div style={{
-          marginTop: 20,
-          border: `1px solid ${T.border}`,
-          borderRadius: T.radiusMd,
-          overflow: 'hidden',
-        }}>
-          <div style={{
+      {/* Raw JSON accordion — header always visible, content toggles */}
+      <div style={{
+        marginTop: 20,
+        border: `1px solid ${T.border}`,
+        borderRadius: T.radiusMd,
+        overflow: 'hidden',
+      }}>
+        <div
+          onClick={() => setShowRaw(r => !r)}
+          style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '8px 14px',
+            padding: '10px 14px',
             background: T.bgSecondary,
-            borderBottom: `1px solid ${T.border}`,
-          }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: T.textSubtle, letterSpacing: '0.05em', textTransform: 'uppercase' as const }}>
-              Raw JSON — UpgradeDiagsCheck CR
-            </span>
-            <div style={{ display: 'flex', gap: 8 }}>
+            borderBottom: showRaw ? `1px solid ${T.border}` : 'none',
+            cursor: 'pointer',
+            userSelect: 'none' as const,
+          }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 700, color: T.textSubtle, letterSpacing: '0.05em', textTransform: 'uppercase' as const }}>
+            <span style={{ marginRight: 6, fontSize: 11 }}>{showRaw ? '▾' : '▸'}</span>
+            Raw JSON
+          </span>
+          <div style={{ display: 'flex', gap: 8 }} onClick={e => e.stopPropagation()}>
+            {showRaw && (
               <button
                 onClick={handleCopy}
                 style={{
                   background: 'none', border: `1px solid ${T.border}`, borderRadius: T.radiusSm,
-                  cursor: 'pointer', padding: '3px 10px', fontSize: 11, fontWeight: 600,
+                  cursor: 'pointer', padding: '4px 14px', fontSize: 12, fontWeight: 600,
                   color: copied ? T.success : T.textSubtle,
                 }}
               >
                 {copied ? '✓ Copied' : 'Copy'}
               </button>
-              <button
-                onClick={() => setShowRaw(false)}
-                style={{
-                  background: 'none', border: `1px solid ${T.border}`, borderRadius: T.radiusSm,
-                  cursor: 'pointer', padding: '3px 10px', fontSize: 11, fontWeight: 600,
-                  color: T.textSubtle,
-                }}
-              >
-                Close
-              </button>
-            </div>
+            )}
+            <button
+              onClick={() => setShowRaw(r => !r)}
+              style={{
+                background: 'none', border: `1px solid ${T.border}`, borderRadius: T.radiusSm,
+                cursor: 'pointer', padding: '4px 14px', fontSize: 12, fontWeight: 600,
+                color: T.textSubtle,
+              }}
+            >
+              {showRaw ? 'Hide' : 'View raw'}
+            </button>
           </div>
+        </div>
+        {showRaw && (
           <pre style={{
             margin: 0, padding: '12px 16px',
             fontSize: 11, fontFamily: 'monospace',
@@ -695,8 +689,8 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
           }}>
             {rawJson}
           </pre>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };
