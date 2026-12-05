@@ -1,8 +1,31 @@
+// Package upgradediags — finding_builders.go
+//
+// Builder chain reference:
+//
+//	NewFinding("message text")          // required: human-readable description
+//	  .WithSeverity(FindingSeverity*)   // optional: critical|high|medium|low  — drives colour badge in UI
+//	  .WithIsBlocking()                 // optional: marks THIS finding as a hard blocker (rare)
+//	  .WithOwner(CheckOwner*)           // optional: customer|service-team — auto-sets ownerLabel
+//	  .WithAction("fix step")           // optional: per-finding remediation shown as "⚑ …" in UI
+//	  .WithPDB(namespace, name)         // optional: shorthand for AddResource("PodDisruptionBudget",…)
+//	  .WithNode(name)                   // optional: shorthand for AddResource("Node",…)
+//	  .WithPod(namespace, name)         // optional: shorthand for AddResource("Pod",…)
+//	  .AddResource(kind, ns, name)      // optional: any k8s resource — renders as chip in UI
+//	  .AddResourceWithAPIVersion(…)     // optional: same but with explicit apiVersion
+//	  .WithDocumentation(url)           // optional: SOP/docs URL (not yet rendered by UI)
+//	  .WithMetadata(key, value)         // optional: arbitrary key-value — available in raw JSON
+//	  .Build()                          // returns upgradev1alpha1.StructuredFinding
+//
+// Use Infos([]string{...}) from check_helpers.go for purely informational rows where
+// only Message is needed. Use this builder for anything that needs severity, owner,
+// resources, or per-finding action text — those fields are silently dropped by Infos.
+
 package upgradediags
 
 import upgradev1alpha1 "github.com/openshift/managed-upgrade-operator/api/v1alpha1"
 
 // FindingBuilder provides a fluent API for creating structured findings.
+// See the package-level comment above for the full chain reference.
 type FindingBuilder struct {
 	finding upgradev1alpha1.StructuredFinding
 }

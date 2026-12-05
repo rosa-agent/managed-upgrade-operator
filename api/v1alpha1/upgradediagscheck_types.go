@@ -122,6 +122,32 @@ type ResourceReference struct {
 
 // StructuredFinding provides rich, structured information about a specific issue.
 // UIs should prefer this over raw string messages.
+//
+// Field reference:
+//
+//	Field            Type                  UI rendering                                 When to set
+//	───────────────  ────────────────────  ───────────────────────────────────────────  ────────────────────────────────────────
+//	Message          string (required)     Main finding text in the finding card        Always — this is the finding
+//	Severity         FindingSeverity       Color-coded badge left of the message        Any finding the UI should visually triage
+//	                                         critical/high → red                        (omit for purely informational rows)
+//	                                         medium        → yellow
+//	                                         low           → blue
+//	IsBlocking       bool                  Marks this finding as a hard blocker         Only when this single finding alone blocks
+//	                                       (independent of the check-level result)      the upgrade (rare — prefer check result)
+//	Owner            CheckOwner            Owner pill in the finding card               Whenever ownership differs per-finding
+//	                                         customer      → yellow "Admin action…"     (if all findings share the check owner,
+//	                                         service-team  → blue  "OpenShift…"         leave blank and let the check default apply)
+//	OwnerLabel       string                Override text for the owner pill             Only if neither default label fits
+//	Action           string                Italicised "⚑ …" line below the message     Per-finding remediation; prefer this over
+//	                                                                                    duplicating the check-level Action text
+//	Resources        []ResourceReference   Monospace resource chip (kind/ns/name)       Any finding tied to a specific k8s object
+//	DocumentationURL string                (reserved — not yet rendered by UI)          SOP or docs URL for future deep-link
+//	Metadata         map[string]string     Not rendered directly — available in raw     Structured context for programmatic
+//	                                       JSON and for future UI consumers             consumers: tier, gracePeriod, etc.
+//
+// Builder: use check_helpers.NewFinding(msg).WithSeverity(...).WithOwner(...).Build() in
+// controllers/upgradediags. For simple informational rows, Infos([]string{...}) is a
+// shorthand that sets only Message — use the builder whenever you want any other field.
 type StructuredFinding struct {
 	// Message is the human-readable description of this finding (required).
 	Message string `json:"message"`

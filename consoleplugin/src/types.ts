@@ -12,6 +12,29 @@ export interface ResourceReference {
   apiVersion?: string;
 }
 
+/**
+ * StructuredFinding — field reference (mirrors api/v1alpha1/upgradediagscheck_types.go)
+ *
+ * Field            Type               UI rendering                               When set by backend
+ * ───────────────  ─────────────────  ─────────────────────────────────────────  ───────────────────────────────────────
+ * message          string (required)  Main finding text in the finding card      Always
+ * severity         FindingSeverity    Color-coded badge left of the message      Actionable findings
+ *                                       critical/high → red                      (omitted on pure info rows)
+ *                                       medium        → yellow
+ *                                       low           → blue
+ * isBlocking       boolean            (not currently rendered)                   Single finding is a hard blocker
+ * owner            CheckOwner         Owner pill in the finding card             Per-finding ownership differs from check
+ *                                       customer      → yellow "Admin action…"
+ *                                       service-team  → blue  "OpenShift…"
+ * ownerLabel       string             Override text for the owner pill           Custom owner label text
+ * action           string             Italicised "⚑ …" line below the message   Per-finding remediation step
+ * resources        ResourceReference[]  Monospace resource chip (kind/ns/name)   Finding tied to a specific k8s object
+ * documentationURL string             (reserved — not yet rendered)              SOP or docs URL
+ * metadata         Record<string,str> Not rendered — available in raw JSON       Programmatic context (tier, gracePeriod…)
+ *
+ * Backend builder: NewFinding(msg).WithSeverity(...).WithOwner(...).Build()  (finding_builders.go)
+ * Simple rows with message only: Infos([]string{...})  (check_helpers.go)
+ */
 export interface StructuredFinding {
   message: string;
   severity?: FindingSeverity;

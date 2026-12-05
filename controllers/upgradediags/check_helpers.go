@@ -36,9 +36,16 @@ func Infof(format string, args ...any) upgradev1alpha1.StructuredFinding {
 	return upgradev1alpha1.StructuredFinding{Message: fmt.Sprintf(format, args...)}
 }
 
-// Infos converts a slice of plain strings into informational StructuredFindings.
-// Use at the CheckOutput boundary when findings are built as []string internally
-// or come from an external source.
+// Infos converts a slice of plain strings into informational StructuredFindings,
+// setting only the Message field on each. Use this for purely informational rows
+// where severity, owner, resources, and action are not needed.
+//
+// If you need any of those fields, use the builder in finding_builders.go:
+//
+//	NewFinding(msg).WithSeverity(...).WithOwner(...).WithAction(...).Build()
+//
+// Fields silently lost when using Infos: Severity, IsBlocking, Owner, OwnerLabel,
+// Action, Resources, DocumentationURL, Metadata.
 func Infos(msgs []string) []upgradev1alpha1.StructuredFinding {
 	out := make([]upgradev1alpha1.StructuredFinding, len(msgs))
 	for i, m := range msgs {
