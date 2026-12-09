@@ -8,7 +8,7 @@
     "displayName": "Upgrade Preflight Checks",
     "description": "Run and view upgrade diagnostics checks for OpenShift clusters",
     "dependencies": {
-      "@console/pluginAPI": "~4.22.0"
+      "@console/pluginAPI": "~4.19.0"
     }
   },
   "scripts": {
