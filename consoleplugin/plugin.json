@@ -3,6 +3,9 @@
   "version": "0.0.1",
   "displayName": "Upgrade Diagnostics",
   "description": "Run and view upgrade diagnostics checks for OpenShift clusters",
+  "dependencies": {
+    "@console/pluginAPI": "~4.14.0"
+  },
   "exposedModules": {
     "UpgradeDiagsPage": "./index"
   },
