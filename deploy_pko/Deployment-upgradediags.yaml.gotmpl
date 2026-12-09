@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: upgradediags
+  name: upgradediags-consoleplugin
   namespace: openshift-managed-upgrade-operator
   annotations:
     package-operator.run/phase: deploy
@@ -10,11 +10,11 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      name: upgradediags
+      name: upgradediags-consoleplugin
   template:
     metadata:
       labels:
-        name: upgradediags
+        name: upgradediags-consoleplugin
       annotations:
         openshift.io/required-scc: restricted-v2
     spec:

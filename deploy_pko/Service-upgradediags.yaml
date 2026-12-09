@@ -12,7 +12,7 @@ metadata:
     name: upgradediags
 spec:
   selector:
-    name: upgradediags
+    name: upgradediags-consoleplugin
   ports:
   - name: https
     port: 9443
