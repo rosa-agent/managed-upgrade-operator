@@ -17,6 +17,7 @@ const T = {
   bgSecondary: 'var(--pf-t--global--background--color--secondary--default)',
   dangerBg:    'var(--pf-t--global--background--color--status--danger--default)',
   warningBg:   'var(--pf-t--global--background--color--status--warning--default)',
+  successBg:   'var(--pf-t--global--background--color--status--success--default)',
   infoBg:      'var(--pf-t--global--background--color--status--info--default)',
   radiusPill: 'var(--pf-t--global--border--radius--pill)',
   radiusLg:   'var(--pf-t--global--border--radius--lg)',
@@ -82,6 +83,116 @@ const checkBorderColor = (result: CheckResult): string => {
   if (result === 'Passed')  return T.success;
   return 'transparent';
 };
+
+// ── Phase pipeline ──────────────────────────────────────────────────────────
+
+const PIPELINE_PHASES: Array<{ key: string; label: string }> = [
+  { key: 'pre-checks',     label: 'Pre-checks' },
+  { key: 'control-plane',  label: 'Control Plane' },
+  { key: 'operators',      label: 'Operators' },
+  { key: 'worker-upgrade', label: 'Worker Upgrade' },
+];
+
+function aggregatePhaseResult(checks: DiagsCheckResult[]): CheckResult {
+  if (checks.length === 0) return 'Unknown';
+  if (checks.some(c => c.result === 'Failed')) return 'Failed';
+  if (checks.some(c => c.result === 'Error' || c.result === 'TimedOut')) return 'Error';
+  if (checks.some(c => c.result === 'Warning')) return 'Warning';
+  if (checks.every(c => c.result === 'Skipped')) return 'Skipped';
+  if (checks.some(c => c.result === 'Unknown')) return 'Unknown';
+  return 'Passed';
+}
+
+function phaseNodeStyle(result: CheckResult): { bg: string; border: string; textColor: string; icon: string } {
+  switch (result) {
+    case 'Passed':  return { bg: T.successBg, border: T.success, textColor: T.success, icon: '✓' };
+    case 'Failed':
+    case 'Error':   return { bg: T.dangerBg,  border: T.danger,  textColor: T.danger,  icon: '✕' };
+    case 'Warning': return { bg: T.warningBg, border: T.warning, textColor: T.warning, icon: '⚠' };
+    case 'Skipped': return { bg: T.bgSecondary, border: T.border, textColor: T.textMuted, icon: '—' };
+    default:        return { bg: T.bgSecondary, border: T.border, textColor: T.textSubtle, icon: '○' };
+  }
+}
+
+const PhasePipeline: React.FC<{ checks: DiagsCheckResult[] }> = ({ checks }) => {
+  const phases = PIPELINE_PHASES.map(ph => {
+    const phChecks = checks.filter(c => c.checkPhase === ph.key);
+    return { ...ph, checks: phChecks, result: aggregatePhaseResult(phChecks) };
+  });
+
+  // Only render when at least one phase has checks assigned
+  if (phases.every(p => p.checks.length === 0)) return null;
+
+  return (
+    <div style={{
+      display: 'flex',
+      alignItems: 'center',
+      flexWrap: 'nowrap',
+      overflowX: 'auto',
+      gap: 0,
+      marginBottom: 20,
+      padding: '14px 16px',
+      background: T.bgSecondary,
+      border: `1px solid ${T.border}`,
+      borderRadius: T.radiusMd,
+    }}>
+      {phases.map((ph, idx) => {
+        const { bg, border, textColor, icon } = phaseNodeStyle(ph.result);
+        const passedCount = ph.checks.filter(
+          c => c.result === 'Passed' || c.result === 'Skipped'
+        ).length;
+        const hasIssue = ph.result === 'Failed' || ph.result === 'Error' || ph.result === 'Warning';
+        return (
+          <React.Fragment key={ph.key}>
+            {idx > 0 && (
+              <div style={{
+                flex: '1 1 24px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minWidth: 24,
+                padding: '0 4px',
+                position: 'relative',
+              }}>
+                <div style={{ flex: 1, height: 2, background: T.border }} />
+                <span style={{ color: T.textMuted, fontSize: 14, lineHeight: 1, padding: '0 2px' }}>›</span>
+              </div>
+            )}
+            <div style={{
+              flex: '0 0 auto',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 3,
+              padding: '8px 16px',
+              background: bg,
+              border: `2px solid ${border}`,
+              borderRadius: T.radiusPill,
+              minWidth: 110,
+              textAlign: 'center' as const,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <span style={{ color: textColor, fontWeight: 700, fontSize: 13, lineHeight: 1 }}>
+                  {icon}
+                </span>
+                <span style={{ fontWeight: hasIssue ? 700 : 600, fontSize: 13, color: textColor }}>
+                  {ph.label}
+                </span>
+              </div>
+              <div style={{ fontSize: 11, color: T.textSubtle }}>
+                {ph.checks.length === 0
+                  ? 'no checks'
+                  : `${passedCount} / ${ph.checks.length} ok`}
+              </div>
+            </div>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+};
+
+// ── Summary banner ───────────────────────────────────────────────────────────
 
 // Custom inline banner — avoids PF Alert whose variant text shows as literal
 // "Danger alert:" in the console plugin iframe when PF CSS is not fully loaded.
@@ -498,6 +609,9 @@ export const UpgradeDiagsDetail: React.FC<Props> = ({ pfc }) => {
           </div>
         ))}
       </div>
+
+      {/* Phase pipeline */}
+      <PhasePipeline checks={sorted} />
 
       {/* Individual checks table */}
       {sorted.length > 0 ? (
