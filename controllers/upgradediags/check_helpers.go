@@ -202,10 +202,6 @@ func skippedResult(check DiagnosticsCheck, timeout time.Duration) upgradev1alpha
 
 // upgradeConfigFromDeps builds an UpgradeConfig from the diags request's actual spec
 // values so wrapped upgrader functions receive real version/channel/timeout data.
-// The CR name "upgrade-diags-preflight" is distinct from real upgrade CR names so
-// any metric side effects from the wrapped functions are filterable.
-// NOTE: These functions emit Prometheus metrics as a side effect; a future follow-up
-// should add a no-emit option so diagnostics runs do not pollute operational metrics.
 func upgradeConfigFromDeps(deps CheckDependencies) *upgradev1alpha1.UpgradeConfig {
 	version := deps.DesiredVersion
 	return &upgradev1alpha1.UpgradeConfig{

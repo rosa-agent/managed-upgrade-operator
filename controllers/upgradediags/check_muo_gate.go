@@ -18,9 +18,7 @@ const descMUOUpgradeGate = "Runs the exact MUO pre-upgrade health check sequence
 	"Use the Extended variants of each check for per-resource details. " +
 	"Important: this check tests pre-upgrade cluster health only — it does NOT validate whether " +
 	"the target version exists or is reachable from the cluster's current version. " +
-	"See UpgradeTarget and UpgradeTargetExtended for version graph validation. " +
-	"Note: calling these functions emits MUO healthcheck metrics under the name " +
-	"'upgrade-diags-preflight'; this is a known side effect pending a future refactor."
+	"See UpgradeTarget and UpgradeTargetExtended for version graph validation."
 
 type muoUpgradeGateCheck struct{}
 
@@ -39,15 +37,9 @@ func (c *muoUpgradeGateCheck) Labels() map[string]string {
 func (c *muoUpgradeGateCheck) IsBlocking() bool { return true }
 
 func (c *muoUpgradeGateCheck) Run(ctx context.Context, deps CheckDependencies, logger logr.Logger, timeout time.Duration) CheckOutput {
-	metricsClient, err := deps.MetricsClientBuilder.NewClient(deps.Client)
-	if err != nil {
-		return CheckOutput{
-			Result: upgradev1alpha1.CheckResultError,
-			Error:  fmt.Sprintf("failed to create metrics client: %v", err),
-			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact OpenShift support if Prometheus cannot be reached.",
-		}
-	}
+	// Use a no-op metrics client so the wrapped upgrader functions do not emit
+	// real Prometheus metrics as a side effect of diagnostics runs.
+	metricsClient := &noopMetrics{}
 
 	uc := upgradeConfigFromDeps(deps)
 	cvClient := deps.CvClientBuilder.New(deps.Client)
