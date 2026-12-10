@@ -47,7 +47,7 @@ func (c *consolePluginReferencesCheck) Run(ctx context.Context, deps CheckDepend
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list ConsolePlugins: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if ConsolePlugins cannot be listed.",
+			Action: "Contact OpenShift support if ConsolePlugins cannot be listed.",
 		}
 	}
 

@@ -42,7 +42,7 @@ func (c *pendingCSRsCheck) Run(ctx context.Context, deps CheckDependencies, logg
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list CertificateSigningRequests: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if CSRs cannot be listed.",
+			Action: "Contact OpenShift support if CSRs cannot be listed.",
 		}
 	}
 
@@ -72,7 +72,7 @@ func (c *pendingCSRsCheck) Run(ctx context.Context, deps CheckDependencies, logg
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d CertificateSigningRequest(s) pending approval — may block new nodes from joining", len(pending)),
 			Findings: Infos(findings),
-			Action:   "Contact Red Hat support. Do not approve CSRs manually without verification of the requesting node identity.",
+			Action:   "Contact OpenShift support. Do not approve CSRs manually without verification of the requesting node identity.",
 		}
 	}
 	return CheckOutput{

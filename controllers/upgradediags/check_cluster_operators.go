@@ -52,7 +52,7 @@ func (c *clusterOperatorsExtendedCheck) Run(ctx context.Context, deps CheckDepen
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to fetch cluster operator status: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if cluster operator status cannot be listed.",
+			Action: "Contact OpenShift support if cluster operator status cannot be listed.",
 		}
 	}
 	if len(degraded.Degraded) > 0 {

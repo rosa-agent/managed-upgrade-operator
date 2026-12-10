@@ -42,7 +42,7 @@ func (c *upgradeableConditionCheck) Run(ctx context.Context, deps CheckDependenc
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to get cluster version: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if ClusterVersion cannot be queried.",
+			Action: "Contact OpenShift support if ClusterVersion cannot be queried.",
 		}
 	}
 	for _, condition := range clusterVersion.Status.Conditions {
@@ -172,7 +172,7 @@ func (c *adminAcksCheck) Run(ctx context.Context, deps CheckDependencies, logger
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to read admin-acks ConfigMap: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if the admin-acks ConfigMap cannot be read.",
+			Action: "Contact OpenShift support if the admin-acks ConfigMap cannot be read.",
 		}
 	}
 

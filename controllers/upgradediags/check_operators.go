@@ -61,7 +61,7 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list ClusterServiceVersions: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if OLM operator list cannot be retrieved.",
+			Action: "Contact OpenShift support if OLM operator list cannot be retrieved.",
 		}
 	}
 

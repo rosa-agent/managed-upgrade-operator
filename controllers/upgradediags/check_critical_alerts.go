@@ -51,7 +51,7 @@ func (c *criticalAlertsExtendedCheck) Run(ctx context.Context, deps CheckDepende
 						Result: upgradev1alpha1.CheckResultError,
 						Error:  fmt.Sprintf("timed out waiting for metrics client: %v", clientErr),
 						Owner:  upgradev1alpha1.OwnerServiceTeam,
-						Action: "Contact Red Hat support if Prometheus cannot be reached.",
+						Action: "Contact OpenShift support if Prometheus cannot be reached.",
 					}
 				case <-time.After(prometheusRetryBase * time.Duration(attempt)):
 				}
@@ -68,7 +68,7 @@ func (c *criticalAlertsExtendedCheck) Run(ctx context.Context, deps CheckDepende
 						Result: upgradev1alpha1.CheckResultError,
 						Error:  fmt.Sprintf("timed out querying Prometheus alerts: %v", queryErr),
 						Owner:  upgradev1alpha1.OwnerServiceTeam,
-						Action: "Contact Red Hat support if Prometheus cannot be reached.",
+						Action: "Contact OpenShift support if Prometheus cannot be reached.",
 					}
 				case <-time.After(prometheusRetryBase * time.Duration(attempt)):
 				}
@@ -92,7 +92,7 @@ func (c *criticalAlertsExtendedCheck) Run(ctx context.Context, deps CheckDepende
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to query Prometheus alerts after %d attempts: %v", prometheusRetries, err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if Prometheus metrics cannot be queried.",
+			Action: "Contact OpenShift support if Prometheus metrics cannot be queried.",
 		}
 	}
 	if len(matched) == 0 {

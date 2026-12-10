@@ -35,7 +35,7 @@ func (c *clusterVersionCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to get cluster version: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if ClusterVersion cannot be queried.",
+			Action: "Contact OpenShift support if ClusterVersion cannot be queried.",
 		}
 	}
 	version := ""
@@ -69,7 +69,7 @@ func (c *upgradeInFlightCheck) Run(ctx context.Context, deps CheckDependencies, 
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to get cluster version: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if ClusterVersion cannot be queried.",
+			Action: "Contact OpenShift support if ClusterVersion cannot be queried.",
 		}
 	}
 	for _, condition := range clusterVersion.Status.Conditions {
@@ -82,7 +82,7 @@ func (c *upgradeInFlightCheck) Run(ctx context.Context, deps CheckDependencies, 
 					fmt.Sprintf("message=%s", condition.Message),
 				}),
 				Owner:  upgradev1alpha1.OwnerServiceTeam,
-				Action: "Wait for the in-progress upgrade to complete before starting another. Contact Red Hat support if the upgrade appears stuck.",
+				Action: "Wait for the in-progress upgrade to complete before starting another. Contact OpenShift support if the upgrade appears stuck.",
 			}
 		}
 	}

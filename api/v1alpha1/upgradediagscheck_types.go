@@ -60,9 +60,9 @@ const (
 type CheckOwner string
 
 const (
-	// OwnerCustomer means the customer must take action to resolve this check.
+	// OwnerCustomer means the cluster owner must take action to resolve this check.
 	OwnerCustomer CheckOwner = "customer"
-	// OwnerServiceTeam means the Red Hat service team must investigate.
+	// OwnerServiceTeam means the OpenShift platform team must investigate.
 	OwnerServiceTeam CheckOwner = "service-team"
 )
 

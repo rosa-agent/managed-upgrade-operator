@@ -95,7 +95,7 @@ func (c *ocmLimitedSupportCheck) Run(ctx context.Context, deps CheckDependencies
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("failed to get cluster from OCM: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Check OCM connectivity. Contact Red Hat support if the issue persists.",
+			Action: "Check OCM connectivity. Contact OpenShift support if the issue persists.",
 		}
 	}
 
@@ -105,7 +105,7 @@ func (c *ocmLimitedSupportCheck) Run(ctx context.Context, deps CheckDependencies
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("failed to get Limited Support reasons: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if Limited Support reasons cannot be retrieved.",
+			Action: "Contact OpenShift support if Limited Support reasons cannot be retrieved.",
 		}
 	}
 
@@ -153,7 +153,7 @@ func (c *ocmLimitedSupportCheck) Run(ctx context.Context, deps CheckDependencies
 		Result:  upgradev1alpha1.CheckFailed,
 		Summary: fmt.Sprintf("Cluster is in Limited Support with %d active reason(s) — upgrade may be blocked until resolved", len(reasons)),
 		Findings: Infos(findings),
-		Action:  "Review the Limited Support reasons above and contact Red Hat support to resolve them before upgrading.",
+		Action:  "Review the Limited Support reasons above and contact OpenShift support to resolve them before upgrading.",
 	}
 }
 
@@ -195,7 +195,7 @@ func (c *ocmUpgradePolicyCheck) Run(ctx context.Context, deps CheckDependencies,
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("failed to get cluster from OCM: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Check OCM connectivity. Contact Red Hat support if the issue persists.",
+			Action: "Check OCM connectivity. Contact OpenShift support if the issue persists.",
 		}
 	}
 
@@ -205,7 +205,7 @@ func (c *ocmUpgradePolicyCheck) Run(ctx context.Context, deps CheckDependencies,
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("failed to get upgrade policies: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if upgrade policies cannot be retrieved.",
+			Action: "Contact OpenShift support if upgrade policies cannot be retrieved.",
 		}
 	}
 

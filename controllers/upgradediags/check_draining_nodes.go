@@ -39,7 +39,7 @@ func (c *stuckDrainingNodesCheck) Run(ctx context.Context, deps CheckDependencie
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list nodes: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if nodes cannot be listed.",
+			Action: "Contact OpenShift support if nodes cannot be listed.",
 		}
 	}
 
@@ -64,7 +64,7 @@ func (c *stuckDrainingNodesCheck) Run(ctx context.Context, deps CheckDependencie
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list pods: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if pods cannot be listed.",
+			Action: "Contact OpenShift support if pods cannot be listed.",
 		}
 	}
 
@@ -74,7 +74,7 @@ func (c *stuckDrainingNodesCheck) Run(ctx context.Context, deps CheckDependencie
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list PodDisruptionBudgets: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if PodDisruptionBudgets cannot be listed.",
+			Action: "Contact OpenShift support if PodDisruptionBudgets cannot be listed.",
 		}
 	}
 

@@ -22,9 +22,9 @@ var prometheusRetryBase = 2 * time.Second
 func ownerLabel(o upgradev1alpha1.CheckOwner) string {
 	switch o {
 	case upgradev1alpha1.OwnerCustomer:
-		return "Admin action required"
+		return "Cluster owner action required"
 	case upgradev1alpha1.OwnerServiceTeam:
-		return "Red Hat action required"
+		return "OpenShift action required"
 	default:
 		return ""
 	}
@@ -114,7 +114,7 @@ func runCheck(check DiagnosticsCheck, ctx context.Context, deps CheckDependencie
 				IsBlocking:     true,
 				Owner:          upgradev1alpha1.OwnerServiceTeam,
 				OwnerLabel:     ownerLabel(upgradev1alpha1.OwnerServiceTeam),
-				Action:         "Contact Red Hat support — this check panicked unexpectedly.",
+				Action:         "Contact OpenShift support — this check panicked unexpectedly.",
 				CheckPhase:     check.CheckPhase(),
 				Labels:         check.Labels(),
 				TimeoutSeconds: int32(timeout.Seconds()),

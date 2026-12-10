@@ -51,7 +51,7 @@ func (c *upgradeConfigConsistencyCheck) Run(ctx context.Context, deps CheckDepen
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to get UpgradeConfig: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if the UpgradeConfig CR cannot be read.",
+			Action: "Contact OpenShift support if the UpgradeConfig CR cannot be read.",
 		}
 	}
 
@@ -94,7 +94,7 @@ func (c *upgradeConfigConsistencyCheck) Run(ctx context.Context, deps CheckDepen
 					uc.Spec.Desired.Version, cvoDesired),
 				Findings: Infos(findings),
 				Owner:    upgradev1alpha1.OwnerServiceTeam,
-				Action:   "Check the MUO controller logs for sync errors (oc logs -n openshift-managed-upgrade-operator deploy/managed-upgrade-operator). This mismatch triggers UpgradeConfigSyncFailureOver4HrSRE. The Red Hat SRE team should verify OCM is sending the correct upgrade target.",
+				Action:   "Check the MUO controller logs for sync errors (oc logs -n openshift-managed-upgrade-operator deploy/managed-upgrade-operator). This mismatch triggers UpgradeConfigSyncFailureOver4HrSRE. OpenShift should verify OCM is sending the correct upgrade target.",
 			}
 		}
 		findings = append(findings, "cvo.status.desired.version matches UpgradeConfig spec: ok")
@@ -106,7 +106,7 @@ func (c *upgradeConfigConsistencyCheck) Run(ctx context.Context, deps CheckDepen
 			Result:  upgradev1alpha1.CheckResultWarning,
 			Summary: fmt.Sprintf("Most recent upgrade attempt failed: version=%s phase=Failed", latestVersion),
 			Findings: Infos(findings),
-			Action:  "Review the upgrade history conditions above for the failure reason. Contact Red Hat support if the failure is unexpected or recurring.",
+			Action:  "Review the upgrade history conditions above for the failure reason. Contact OpenShift support if the failure is unexpected or recurring.",
 		}
 	}
 

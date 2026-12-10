@@ -38,7 +38,7 @@ func (c *manuallyCordonedNodesExtendedCheck) Run(ctx context.Context, deps Check
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list worker nodes: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if node status cannot be listed.",
+			Action: "Contact OpenShift support if node status cannot be listed.",
 		}
 	}
 
@@ -96,7 +96,7 @@ func (c *workerNodeReadinessCheck) Run(ctx context.Context, deps CheckDependenci
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list worker nodes: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if worker nodes cannot be listed.",
+			Action: "Contact OpenShift support if worker nodes cannot be listed.",
 		}
 	}
 
@@ -164,7 +164,7 @@ func (c *nodeTaintsExtendedCheck) Run(ctx context.Context, deps CheckDependencie
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list nodes: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if node taint status cannot be listed.",
+			Action: "Contact OpenShift support if node taint status cannot be listed.",
 		}
 	}
 	var pressureFindings []upgradev1alpha1.StructuredFinding

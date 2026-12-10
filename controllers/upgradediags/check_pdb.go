@@ -17,7 +17,7 @@ import (
 
 const (
 	descPDBMasterInfra = "Identifies PodDisruptionBudgets that could block master or infra node drain during an upgrade. Scans two sources: (1) pods currently running on master/infra nodes, and (2) DaemonSet pod templates that tolerate master/infra taints and will always be present on those nodes. Only flags PDBs that are restrictive (MaxUnavailable=0 or MinAvailable=100%) and are confirmed to cover workloads on those nodes."
-	descPDBDrainSafety = "Surfaces per-PDB status.currentHealthy, status.desiredHealthy, and status.disruptionsAllowed to identify PDBs that will block node drain during upgrade. Applies the MCS-252 four-case safety predicate: a PDB with disruptionsAllowed=0 and currentHealthy>0 will stall drain until PDBForceDrainTimeout expires; a PDB with currentHealthy=0 is protecting no pods and is safe to bypass. Also scans DVO metrics for structurally invalid PDB configurations that DVO has flagged. Control-plane PDBs (openshift-etcd, openshift-kube-apiserver, etc.) are classified as Red Hat-owned; all others are customer-owned. Source: MCS-252/253 (control-plane drain safety) and ROSAENG-66714."
+	descPDBDrainSafety = "Surfaces per-PDB status.currentHealthy, status.desiredHealthy, and status.disruptionsAllowed to identify PDBs that will block node drain during upgrade. Applies the MCS-252 four-case safety predicate: a PDB with disruptionsAllowed=0 and currentHealthy>0 will stall drain until PDBForceDrainTimeout expires; a PDB with currentHealthy=0 is protecting no pods and is safe to bypass. Also scans DVO metrics for structurally invalid PDB configurations that DVO has flagged. Control-plane PDBs (openshift-etcd, openshift-kube-apiserver, etc.) are classified as OpenShift platform-owned; all others are cluster owner-managed. Source: MCS-252/253 (control-plane drain safety) and ROSAENG-66714."
 )
 
 type pdbMasterInfraExtendedCheck struct{}
@@ -39,7 +39,7 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list nodes: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if node listing fails.",
+			Action: "Contact OpenShift support if node listing fails.",
 		}
 	}
 
@@ -61,7 +61,7 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list pods: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if pod listing fails.",
+			Action: "Contact OpenShift support if pod listing fails.",
 		}
 	}
 	masterInfraPods := []corev1.Pod{}
@@ -80,7 +80,7 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list DaemonSets: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if DaemonSet listing fails.",
+			Action: "Contact OpenShift support if DaemonSet listing fails.",
 		}
 	}
 
@@ -90,7 +90,7 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list PodDisruptionBudgets: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if PDB listing fails.",
+			Action: "Contact OpenShift support if PDB listing fails.",
 		}
 	}
 
@@ -325,7 +325,7 @@ func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list PodDisruptionBudgets: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if PDB listing fails.",
+			Action: "Contact OpenShift support if PDB listing fails.",
 		}
 	}
 
@@ -347,10 +347,10 @@ func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, l
 		tier := namespaceTier(pdb.Namespace)
 
 		owner := upgradev1alpha1.OwnerCustomer
-		ownerShort := "customer"
+		ownerShort := "cluster-owner"
 		if tier == TierControlPlane || tier == TierPlatform {
 			owner = upgradev1alpha1.OwnerServiceTeam
-			ownerShort = "redhat"
+			ownerShort = "openshift"
 		}
 
 		uhepStr := describeUHEP(pdb.Spec.UnhealthyPodEvictionPolicy)
@@ -465,7 +465,7 @@ func (c *pdbDrainSafetyCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  fmt.Sprintf("%d PDB(s) will stall node drain (disruptionsAllowed=0, currentHealthy>0) or are structurally invalid", len(blockingStructured)),
 			Owner:    owner,
-			Action:   "MUO will wait up to PDBForceDrainTimeout minutes before force-draining. For customer PDBs: coordinate with the application owner to scale up pods or relax the PDB. For Red Hat-tier PDBs (control-plane/platform): contact Red Hat support.",
+			Action:   "MUO will wait up to PDBForceDrainTimeout minutes before force-draining. For cluster owner-managed PDBs: coordinate with the workload owner to scale up pods or relax the PDB. For OpenShift platform PDBs (control-plane/platform): contact OpenShift support.",
 			Findings: allStructured,
 		}
 	}

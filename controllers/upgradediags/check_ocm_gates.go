@@ -98,7 +98,7 @@ func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("failed to get cluster from OCM: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Check OCM connectivity. Contact Red Hat support if the issue persists.",
+			Action: "Check OCM connectivity. Contact OpenShift support if the issue persists.",
 		}
 	}
 
@@ -109,7 +109,7 @@ func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("failed to get gate agreements: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if gate agreements cannot be retrieved.",
+			Action: "Contact OpenShift support if gate agreements cannot be retrieved.",
 		}
 	}
 	ackedGateIDs := make(map[string]bool, len(agreements))
@@ -159,7 +159,7 @@ func (c *ocmVersionGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Result:   upgradev1alpha1.CheckResultError,
 			Error:    fmt.Sprintf("failed to retrieve version gates for %d boundary/boundaries: %s", len(fetchErrors), strings.Join(fetchErrors, "; ")),
 			Owner:    upgradev1alpha1.OwnerServiceTeam,
-			Action:   "Check OCM connectivity. Contact Red Hat support if the issue persists.",
+			Action:   "Check OCM connectivity. Contact OpenShift support if the issue persists.",
 			Findings: Infos(fetchErrors),
 		}
 	}

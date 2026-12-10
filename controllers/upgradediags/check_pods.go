@@ -36,7 +36,7 @@ func (c *stuckTerminatingPodsCheck) Run(ctx context.Context, deps CheckDependenc
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to list pods: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if pods cannot be listed.",
+			Action: "Contact OpenShift support if pods cannot be listed.",
 		}
 	}
 

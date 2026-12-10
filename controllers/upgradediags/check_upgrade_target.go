@@ -61,7 +61,7 @@ func (c *upgradeTargetCheck) Run(ctx context.Context, deps CheckDependencies, lo
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to get cluster version: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if ClusterVersion cannot be queried.",
+			Action: "Contact OpenShift support if ClusterVersion cannot be queried.",
 		}
 	}
 
@@ -97,7 +97,7 @@ func (c *upgradeTargetCheck) Run(ctx context.Context, deps CheckDependencies, lo
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("upgrade target validation error: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if the upgrade graph cannot be queried.",
+			Action: "Contact OpenShift support if the upgrade graph cannot be queried.",
 		}
 	}
 
@@ -145,7 +145,7 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("unable to get cluster version: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if ClusterVersion cannot be queried.",
+			Action: "Contact OpenShift support if ClusterVersion cannot be queried.",
 		}
 	}
 
@@ -211,7 +211,7 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 				Result:   upgradev1alpha1.CheckFailed,
 				Summary:  fmt.Sprintf("Conditional update risk applies to this cluster: %s", msg),
 				Findings: Infos(findings),
-				Action:   "Review the risk details above and resolve the flagged condition before upgrading. Contact Red Hat support for assistance.",
+				Action:   "Review the risk details above and resolve the flagged condition before upgrading. Contact OpenShift support for assistance.",
 			}
 		}
 	}
@@ -251,7 +251,7 @@ func (c *upgradeTargetExtendedCheck) Run(ctx context.Context, deps CheckDependen
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("Cincinnati unreachable and version not in CVO cache: %v", cinErr),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Check network connectivity to the update service. Contact Red Hat support if the issue persists.",
+			Action: "Check network connectivity to the update service. Contact OpenShift support if the issue persists.",
 		}
 	}
 

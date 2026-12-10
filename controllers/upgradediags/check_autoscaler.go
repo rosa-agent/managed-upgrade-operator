@@ -116,6 +116,6 @@ func autoscalerGetError(err error) CheckOutput {
 		Result: upgradev1alpha1.CheckResultError,
 		Error:  fmt.Sprintf("unable to get ClusterAutoscaler: %v", err),
 		Owner:  upgradev1alpha1.OwnerServiceTeam,
-		Action: "Contact Red Hat support if ClusterAutoscaler cannot be queried.",
+		Action: "Contact OpenShift support if ClusterAutoscaler cannot be queried.",
 	}
 }

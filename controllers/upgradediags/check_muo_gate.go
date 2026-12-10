@@ -45,7 +45,7 @@ func (c *muoUpgradeGateCheck) Run(ctx context.Context, deps CheckDependencies, l
 			Result: upgradev1alpha1.CheckResultError,
 			Error:  fmt.Sprintf("failed to create metrics client: %v", err),
 			Owner:  upgradev1alpha1.OwnerServiceTeam,
-			Action: "Contact Red Hat support if Prometheus cannot be reached.",
+			Action: "Contact OpenShift support if Prometheus cannot be reached.",
 		}
 	}
 
