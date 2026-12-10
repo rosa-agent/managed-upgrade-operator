@@ -13,14 +13,19 @@ import (
 // never called on this struct — those checks build a real client independently.
 //
 // Maintenance note: if a new method is added to metrics.Metrics this file will
-// fail to compile. The fix is always the same — add a no-op stub here:
+// fail to compile. The intended fix is to add a matching no-op stub:
 //
-//	func (n *noopMetrics) NewMethodName(args...) { }          // emit-only
+//	func (n *noopMetrics) NewMethodName(args...) { }                             // emit-only
 //	func (n *noopMetrics) NewMethodName(args...) (T, error) { return zero, nil } // read
 //
-// There is no functional risk in adding a no-op: this struct is only
-// instantiated inside MUOUpgradeGate.Run(), which runs inside runCheck()'s
-// panic-recovery defer, so a bug here can only affect that one check result.
+// The scope of this change is intentionally narrow: noopMetrics is only ever
+// instantiated inside MUOUpgradeGate.Run(). That check runs within the
+// upgradediags controller — isolated from the main upgrade reconciler — and
+// is wrapped by runCheck()'s panic-recovery defer, so the blast radius of any
+// issue here is intended to be limited to that single check result. Review the
+// new method's purpose before stubbing it out: if it is a read/query method
+// that the wrapped upgrader functions actually call, a zero-value return may
+// affect MUOUpgradeGate's output and should be noted.
 type noopMetrics struct{}
 
 func (n *noopMetrics) UpdateMetricValidationFailed(_ string)                        {}
