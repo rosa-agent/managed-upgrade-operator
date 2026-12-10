@@ -11,6 +11,16 @@ import (
 // operational Prometheus metrics with diagnostics-run side effects.
 // Read methods (IsAlertFiring, QueryAlerts, etc.) return zero values and are
 // never called on this struct — those checks build a real client independently.
+//
+// Maintenance note: if a new method is added to metrics.Metrics this file will
+// fail to compile. The fix is always the same — add a no-op stub here:
+//
+//	func (n *noopMetrics) NewMethodName(args...) { }          // emit-only
+//	func (n *noopMetrics) NewMethodName(args...) (T, error) { return zero, nil } // read
+//
+// There is no functional risk in adding a no-op: this struct is only
+// instantiated inside MUOUpgradeGate.Run(), which runs inside runCheck()'s
+// panic-recovery defer, so a bug here can only affect that one check result.
 type noopMetrics struct{}
 
 func (n *noopMetrics) UpdateMetricValidationFailed(_ string)                        {}
