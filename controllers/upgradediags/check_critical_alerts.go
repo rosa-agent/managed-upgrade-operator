@@ -105,7 +105,7 @@ func (c *criticalAlertsExtendedCheck) Run(ctx context.Context, deps CheckDepende
 	type alertKey struct{ name, ns string }
 	seen := make(map[alertKey]bool)
 	uniqueNames := make(map[string]bool)
-	var findings []string
+	var findings []upgradev1alpha1.StructuredFinding
 
 	for _, a := range matched {
 		name := a.labels["alertname"]
@@ -119,18 +119,23 @@ func (c *criticalAlertsExtendedCheck) Run(ctx context.Context, deps CheckDepende
 
 		// Build a human-readable finding: alertname — description (from annotations)
 		// Fall back to summary if description is absent, then just namespace.
-		finding := name
+		msg := name
 		if ns != "" {
-			finding += fmt.Sprintf(" (namespace: %s)", ns)
+			msg += fmt.Sprintf(" (namespace: %s)", ns)
 		}
 		if desc := a.annotations["description"]; desc != "" {
-			finding += " — " + desc
+			msg += " — " + desc
 		} else if summary := a.annotations["summary"]; summary != "" {
-			finding += " — " + summary
+			msg += " — " + summary
 		}
-		findings = append(findings, finding)
+		sf := NewFinding(msg).
+			WithSeverity(upgradev1alpha1.FindingSeverityHigh).
+			WithMetadata("alertname", name).
+			WithMetadata("namespace", ns).
+			Build()
+		findings = append(findings, sf)
 	}
-	sort.Strings(findings)
+	sort.Slice(findings, func(i, j int) bool { return findings[i].Message < findings[j].Message })
 
 	uniqueNameList := make([]string, 0, len(uniqueNames))
 	for n := range uniqueNames {
@@ -145,7 +150,7 @@ func (c *criticalAlertsExtendedCheck) Run(ctx context.Context, deps CheckDepende
 		// for the authoritative upgrade gate.
 		Result:   upgradev1alpha1.CheckResultWarning,
 		Summary:  fmt.Sprintf("%d critical alert(s) firing (advisory — does not apply MUO suppression rules): %s", len(uniqueNameList), strings.Join(uniqueNameList, ", ")),
-		Findings: Infos(findings),
+		Findings: findings,
 		Action:   "Review the listed critical alerts. Check the CriticalAlerts result for the authoritative MUO upgrade gate. See OpenShift Console → Observe → Alerting for runbook links.",
 	}
 }

@@ -96,7 +96,7 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 
 	// Track PDBs already flagged to avoid duplicate findings.
 	flagged := map[string]bool{}
-	var blocking, findings []string
+	var blockingFindings, allFindings []upgradev1alpha1.StructuredFinding
 
 	for _, pdb := range pdbList.Items {
 		key := fmt.Sprintf("%s/%s", pdb.Namespace, pdb.Name)
@@ -105,11 +105,19 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 		if covered := pdbCoveredMasterInfraPods(pdb, masterInfraPods, masterInfraNames); len(covered) > 0 {
 			flagged[key] = true
 			if reason := pdbViolation(pdb); reason != "" {
-				detail := fmt.Sprintf("%s: covers %d running pods on master/infra nodes (%s)", key, len(covered), reason)
-				blocking = append(blocking, detail)
-				findings = append(findings, detail)
+				msg := fmt.Sprintf("%s: covers %d running pods on master/infra nodes (%s)", key, len(covered), reason)
+				sf := NewFinding(msg).
+					WithSeverity(upgradev1alpha1.FindingSeverityMedium).
+					WithOwner(upgradev1alpha1.OwnerCustomer).
+					WithPDB(pdb.Namespace, pdb.Name).
+					Build()
+				blockingFindings = append(blockingFindings, sf)
+				allFindings = append(allFindings, sf)
 			} else {
-				findings = append(findings, fmt.Sprintf("%s: ok (%d running pods on master/infra)", key, len(covered)))
+				sf := NewFinding(fmt.Sprintf("%s: ok (%d running pods on master/infra)", key, len(covered))).
+					WithPDB(pdb.Namespace, pdb.Name).
+					Build()
+				allFindings = append(allFindings, sf)
 			}
 			continue
 		}
@@ -118,17 +126,25 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 		if ds, matched := pdbMatchesMasterInfraDS(pdb, dsList.Items); matched {
 			flagged[key] = true
 			if reason := pdbViolation(pdb); reason != "" {
-				detail := fmt.Sprintf("%s: covers DaemonSet %s/%s targeting master/infra nodes (%s)", key, ds.Namespace, ds.Name, reason)
-				blocking = append(blocking, detail)
-				findings = append(findings, detail)
+				msg := fmt.Sprintf("%s: covers DaemonSet %s/%s targeting master/infra nodes (%s)", key, ds.Namespace, ds.Name, reason)
+				sf := NewFinding(msg).
+					WithSeverity(upgradev1alpha1.FindingSeverityMedium).
+					WithOwner(upgradev1alpha1.OwnerCustomer).
+					WithPDB(pdb.Namespace, pdb.Name).
+					Build()
+				blockingFindings = append(blockingFindings, sf)
+				allFindings = append(allFindings, sf)
 			} else {
-				findings = append(findings, fmt.Sprintf("%s: ok (covers DaemonSet %s/%s targeting master/infra)", key, ds.Namespace, ds.Name))
+				sf := NewFinding(fmt.Sprintf("%s: ok (covers DaemonSet %s/%s targeting master/infra)", key, ds.Namespace, ds.Name)).
+					WithPDB(pdb.Namespace, pdb.Name).
+					Build()
+				allFindings = append(allFindings, sf)
 			}
 		}
 	}
 
 	_ = flagged
-	if len(blocking) > 0 {
+	if len(blockingFindings) > 0 {
 		return CheckOutput{
 			// Warning, not Failed: MUO does not gate upgrade start on master/infra
 			// PDB state. A restrictive PDB here will cause the control-plane drain
@@ -136,8 +152,8 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 			// preventing it from starting. Use PodDisruptionBudgets for the
 			// authoritative MUO pre-upgrade gate.
 			Result:   upgradev1alpha1.CheckResultWarning,
-			Summary:  fmt.Sprintf("Found %d restrictive PDB(s) that may delay drain of %d master/infra node(s) during upgrade", len(blocking), len(masterInfraNames)),
-			Findings: Infos(findings),
+			Summary:  fmt.Sprintf("Found %d restrictive PDB(s) that may delay drain of %d master/infra node(s) during upgrade", len(blockingFindings), len(masterInfraNames)),
+			Findings: allFindings,
 			Action:   "Consider adjusting the listed PodDisruptionBudgets to allow node drains, or move workloads off master/infra nodes to avoid upgrade delays.",
 		}
 	}
@@ -148,7 +164,7 @@ func (c *pdbMasterInfraExtendedCheck) Run(ctx context.Context, deps CheckDepende
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  summary,
-		Findings: Infos(findings),
+		Findings: allFindings,
 	}
 }
 

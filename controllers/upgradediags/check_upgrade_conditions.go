@@ -50,10 +50,14 @@ func (c *upgradeableConditionCheck) Run(ctx context.Context, deps CheckDependenc
 			return CheckOutput{
 				Result:  upgradev1alpha1.CheckFailed,
 				Summary: fmt.Sprintf("Cluster not upgradeable: %s", condition.Reason),
-				Findings: Infos([]string{
-					fmt.Sprintf("Upgradeable=False: reason=%s", condition.Reason),
-					fmt.Sprintf("message=%s", condition.Message),
-				}),
+				Findings: []upgradev1alpha1.StructuredFinding{
+					NewFinding(fmt.Sprintf("Upgradeable=False: reason=%s", condition.Reason)).
+						WithSeverity(upgradev1alpha1.FindingSeverityCritical).
+						WithOwner(upgradev1alpha1.OwnerCustomer).
+						WithIsBlocking().
+						Build(),
+					Infof("message=%s", condition.Message),
+				},
 				Action: "Resolve the Upgradeable=False condition. For AdminAck gates, use the ROSA CLI or update the admin-acks ConfigMap.",
 			}
 		}
@@ -61,7 +65,7 @@ func (c *upgradeableConditionCheck) Run(ctx context.Context, deps CheckDependenc
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  "Cluster is upgradeable",
-		Findings: Infos([]string{"Upgradeable condition is True (or not set)"}),
+		Findings: []upgradev1alpha1.StructuredFinding{Infof("Upgradeable condition is True (or not set)")},
 	}
 }
 
@@ -81,16 +85,22 @@ func (c *pullSecretCheck) Run(ctx context.Context, deps CheckDependencies, logge
 	_, err := util.GetAccessToken(deps.Client)
 	if err != nil {
 		return CheckOutput{
-			Result:   upgradev1alpha1.CheckFailed,
-			Summary:  "Pull secret validation failed",
-			Findings: Infos([]string{err.Error()}),
-			Action:   "Renew the cluster pull secret at cloud.openshift.com and update openshift-config/pull-secret.",
+			Result:  upgradev1alpha1.CheckFailed,
+			Summary: "Pull secret validation failed",
+			Findings: []upgradev1alpha1.StructuredFinding{
+				NewFinding(err.Error()).
+					WithSeverity(upgradev1alpha1.FindingSeverityCritical).
+					WithOwner(upgradev1alpha1.OwnerCustomer).
+					WithIsBlocking().
+					Build(),
+			},
+			Action: "Renew the cluster pull secret at cloud.openshift.com and update openshift-config/pull-secret.",
 		}
 	}
 	return CheckOutput{
 		Result:   upgradev1alpha1.CheckPassed,
 		Summary:  "Pull secret is valid",
-		Findings: Infos([]string{"cloud.openshift.com auth entry is present in the cluster pull secret"}),
+		Findings: []upgradev1alpha1.StructuredFinding{Infof("cloud.openshift.com auth entry is present in the cluster pull secret")},
 	}
 }
 

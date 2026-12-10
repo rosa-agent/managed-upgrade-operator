@@ -67,7 +67,7 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 
 	const maxVersionAnnotation = "olm.maxOpenShiftVersion"
 	var blocked []string
-	var findings []string
+	var findings []upgradev1alpha1.StructuredFinding
 
 	for _, csv := range csvList.Items {
 		annotations := csv.GetAnnotations()
@@ -77,15 +77,21 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 		}
 		maxMajor, maxMinor, err := parseMajorMinor(maxVer)
 		if err != nil {
-			findings = append(findings, fmt.Sprintf("%s/%s: unparseable %s=%q", csv.GetNamespace(), csv.GetName(), maxVersionAnnotation, maxVer))
+			findings = append(findings, Infof("%s/%s: unparseable %s=%q", csv.GetNamespace(), csv.GetName(), maxVersionAnnotation, maxVer))
 			continue
 		}
 		// operator blocks upgrade if its max version < target version
 		if maxMajor < targetMajor || (maxMajor == targetMajor && maxMinor < targetMinor) {
-			label := fmt.Sprintf("%s/%s: maxOpenShiftVersion=%s blocks upgrade to %s",
+			msg := fmt.Sprintf("%s/%s: maxOpenShiftVersion=%s blocks upgrade to %s",
 				csv.GetNamespace(), csv.GetName(), maxVer, deps.DesiredVersion)
-			blocked = append(blocked, label)
-			findings = append(findings, label)
+			blocked = append(blocked, msg)
+			sf := NewFinding(msg).
+				WithSeverity(upgradev1alpha1.FindingSeverityHigh).
+				WithOwner(upgradev1alpha1.OwnerCustomer).
+				AddResource("ClusterServiceVersion", csv.GetNamespace(), csv.GetName()).
+				WithMetadata("maxOpenShiftVersion", maxVer).
+				Build()
+			findings = append(findings, sf)
 		}
 	}
 
@@ -104,12 +110,19 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 			installedCSV, _, _ := unstructured.NestedString(sub.Object, "status", "installedCSV")
 			currentCSV, _, _ := unstructured.NestedString(sub.Object, "status", "currentCSV")
 			if currentCSV != "" && currentCSV != installedCSV {
-				label := fmt.Sprintf("%s/%s: Manual approval — pending update from %s to %s",
+				msg := fmt.Sprintf("%s/%s: Manual approval — pending update from %s to %s",
 					sub.GetNamespace(), sub.GetName(), installedCSV, currentCSV)
-				manualPending = append(manualPending, label)
-				findings = append(findings, label)
+				manualPending = append(manualPending, msg)
+				sf := NewFinding(msg).
+					WithSeverity(upgradev1alpha1.FindingSeverityMedium).
+					WithOwner(upgradev1alpha1.OwnerCustomer).
+					AddResource("Subscription", sub.GetNamespace(), sub.GetName()).
+					WithMetadata("installedCSV", installedCSV).
+					WithMetadata("currentCSV", currentCSV).
+					Build()
+				findings = append(findings, sf)
 			} else {
-				findings = append(findings, fmt.Sprintf("%s/%s: Manual approval (no pending update, installedCSV=%s)",
+				findings = append(findings, Infof("%s/%s: Manual approval (no pending update, installedCSV=%s)",
 					sub.GetNamespace(), sub.GetName(), installedCSV))
 			}
 		}
@@ -119,7 +132,7 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckFailed,
 			Summary:  fmt.Sprintf("%d OLM operator(s) declare maxOpenShiftVersion < %s", len(blocked), deps.DesiredVersion),
-			Findings: Infos(findings),
+			Findings: findings,
 			Action:   "Update or remove the flagged operator(s) before upgrading. Check OperatorHub for a newer version that supports the target OCP release.",
 		}
 	}
@@ -127,16 +140,14 @@ func (c *installedOperatorMaxVersionCheck) Run(ctx context.Context, deps CheckDe
 		return CheckOutput{
 			Result:   upgradev1alpha1.CheckResultWarning,
 			Summary:  fmt.Sprintf("%d operator Subscription(s) with Manual installPlanApproval have a pending version update", len(manualPending)),
-			Findings: Infos(findings),
+			Findings: findings,
 			Action:   "Review and approve the pending InstallPlan(s), or switch to Automatic installPlanApproval, before upgrading to avoid operator version lag.",
 		}
 	}
 	return CheckOutput{
-		Result:  upgradev1alpha1.CheckPassed,
-		Summary: fmt.Sprintf("No OLM operators with incompatible maxOpenShiftVersion for %s (checked %d CSVs)", deps.DesiredVersion, len(csvList.Items)),
-		Findings: Infos([]string{
-			fmt.Sprintf("Scanned %d ClusterServiceVersion(s): none declare olm.maxOpenShiftVersion < %s", len(csvList.Items), deps.DesiredVersion),
-		}),
+		Result:   upgradev1alpha1.CheckPassed,
+		Summary:  fmt.Sprintf("No OLM operators with incompatible maxOpenShiftVersion for %s (checked %d CSVs)", deps.DesiredVersion, len(csvList.Items)),
+		Findings: []upgradev1alpha1.StructuredFinding{Infof("Scanned %d ClusterServiceVersion(s): none declare olm.maxOpenShiftVersion < %s", len(csvList.Items), deps.DesiredVersion)},
 	}
 }
 
